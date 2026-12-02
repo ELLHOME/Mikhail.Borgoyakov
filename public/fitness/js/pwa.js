@@ -1,6 +1,10 @@
 /* Installable app: service worker, install prompt, iPhone/Android hints, standalone mode. */
 const DISMISS_KEY = 'siluetika:install-card-dismissed';
 const SW_DEV_KEY = 'siluetika:sw-dev';
+// The page's own build: app.js imports this module as pwa.js?v=<version>, the same value sw.js carries.
+const PAGE_VERSION = new URL(import.meta.url).searchParams.get('v') || '';
+const UPDATE_CHECK_MS = 30 * 60 * 1000;
+const UPDATE_RECHECK_ON_RETURN_MS = 5 * 60 * 1000;
 
 const ua = navigator.userAgent || '';
 const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -111,6 +115,48 @@ function swAllowed() {
   }
 }
 
+// Versions look like 20261124-43; parts compare as numbers so that -10 is newer than -9.
+function isNewer(version, than) {
+  const a = String(version).split('-').map(Number);
+  const b = String(than).split('-').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const d = (a[i] || 0) - (b[i] || 0);
+    if (d) return d > 0;
+  }
+  return false;
+}
+
+// A page opened right after a release is newer than the worker that served it until the new
+// worker takes over, so only a worker newer than the page means the page is outdated.
+function onWorkerVersion(version) {
+  if (!version || !PAGE_VERSION || !isNewer(version, PAGE_VERSION)) return;
+  $('updateBanner')?.classList.remove('hidden');
+}
+
+// An installed app can stay open for days, and the browser itself rarely rechecks sw.js then.
+function watchForUpdates(reg) {
+  let lastCheck = Date.now();
+  const check = () => {
+    lastCheck = Date.now();
+    reg.update().catch(() => {});
+    navigator.serviceWorker.controller?.postMessage({ type: 'version' });
+  };
+  navigator.serviceWorker.controller?.postMessage({ type: 'version' });
+  setInterval(check, UPDATE_CHECK_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - lastCheck > UPDATE_RECHECK_ON_RETURN_MS) check();
+  });
+}
+
+function applyUpdate() {
+  const btn = $('updateBannerBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Обновляем…';
+  }
+  window.location.reload();
+}
+
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
   if (!swAllowed()) {
@@ -118,9 +164,16 @@ async function registerServiceWorker() {
     await Promise.all(regs.map((r) => r.unregister()));
     return;
   }
+  // Listen before registering: an update can activate while registration is still settling.
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event.data || {};
+    if (data.type === 'sw-activated' || data.type === 'sw-version') onWorkerVersion(data.version);
+  });
+  navigator.serviceWorker.startMessages?.();
   try {
     await navigator.serviceWorker.register('./sw.js', { scope: './' });
     const reg = await navigator.serviceWorker.ready;
+    watchForUpdates(reg);
     const urls = performance.getEntriesByType('resource')
       .map((e) => e.name)
       .filter((u) => (u.startsWith(location.origin) && !u.includes('/api/')) || /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u));
@@ -150,6 +203,8 @@ export function initPwa(options = {}) {
   $('profileInstallBtn')?.addEventListener('click', install);
   $('installCardBtn')?.addEventListener('click', install);
   $('installCardClose')?.addEventListener('click', dismissCard);
+  $('updateBannerBtn')?.addEventListener('click', applyUpdate);
+  $('updateBannerClose')?.addEventListener('click', () => $('updateBanner')?.classList.add('hidden'));
 
   window.addEventListener('offline', () => toast('Нет сети — работаем офлайн. AI и онлайн-музыка недоступны'));
   window.addEventListener('online', () => toast('Сеть снова есть'));

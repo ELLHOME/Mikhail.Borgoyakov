@@ -4115,6 +4115,27 @@ html.is-standalone body { overscroll-behavior-y: none; }
   .install-card .btn-primary { order: 3; flex: 1 0 100%; }
   .install-card-close { order: 2; }
 }
+.update-banner {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); z-index: 121;
+  display: flex; align-items: center; gap: 10px;
+  width: max-content; max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 16px;
+  border-radius: 999px; border: 1px solid var(--accent);
+  background: var(--bg-card-grad); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: var(--lg-blur, blur(10px)); backdrop-filter: var(--lg-blur, blur(10px));
+  animation: fadeIn 0.18s ease;
+}
+.update-banner-icon { flex-shrink: 0; color: var(--accent); }
+.update-banner-text { font-size: 0.9rem; font-weight: 500; white-space: nowrap; }
+.update-banner .btn-primary { flex-shrink: 0; }
+.update-banner-close { flex-shrink: 0; width: 32px; height: 32px; }
+body:has(#updateBanner:not(.hidden)) .toast-container { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 820px) {
+  .update-banner { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  body:has(#updateBanner:not(.hidden)) .toast-container { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+  body[data-tab="capture"] .update-banner { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
 
 .install-steps {
   margin: 4px 0 18px; padding: 0; list-style: none; counter-reset: step;

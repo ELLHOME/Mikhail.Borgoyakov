@@ -18,8 +18,8 @@
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg?v=logo2">
   <link rel="icon" type="image/png" sizes="64x64" href="./assets/brand/favicon-64.png?v=logo2">
   <link rel="apple-touch-icon" href="./assets/brand/apple-touch-icon.png?v=logo3">
-  <link rel="stylesheet" href="./css/styles.css?v=20261124-43">
-  <link rel="stylesheet" href="./css/glass.css?v=20261124-43">
+  <link rel="stylesheet" href="./css/styles.css?v=20261124-44">
+  <link rel="stylesheet" href="./css/glass.css?v=20261124-44">
   <script>
     // Launch splash for the installed app: decided before first paint so the app never flashes underneath.
     (function () {
@@ -1308,6 +1308,15 @@
     </div>
   </div>
 
+  <div class="update-banner hidden" id="updateBanner" role="status">
+    <svg class="update-banner-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+    <span class="update-banner-text">Вышла новая версия</span>
+    <button type="button" class="btn btn-primary btn-sm" id="updateBannerBtn">Обновить</button>
+    <button type="button" class="btn btn-icon btn-ghost update-banner-close" id="updateBannerClose" aria-label="Позже">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script>
@@ -1316,6 +1325,6 @@
       apiBase: 'https://ellhome-bot-api.onrender.com'
     };
   </script>
-  <script type="module" src="./js/app.js?v=20261124-43"></script>
+  <script type="module" src="./js/app.js?v=20261124-44"></script>
 </body>
 </html>

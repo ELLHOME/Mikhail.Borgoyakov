@@ -1,5 +1,5 @@
 /* Силуэтика service worker: offline app shell + runtime cache for same-origin assets. */
-const VERSION = '20261124-43';
+const VERSION = '20261124-44';
 const SHELL_CACHE = `siluetika-shell-${VERSION}`;
 const RUNTIME_CACHE = 'siluetika-runtime-v1';
 const FONT_CACHE = 'siluetika-fonts-v1';
@@ -48,12 +48,19 @@ self.addEventListener('activate', (event) => {
     });
     await Promise.all(stale.map((r) => runtime.delete(r)));
     await self.clients.claim();
+    // Pages opened before this version keep running old code until they reload.
+    const windows = await self.clients.matchAll({ type: 'window' });
+    windows.forEach((client) => client.postMessage({ type: 'sw-activated', version: VERSION }));
   })());
 });
 
 // Assets the page loaded before this worker took control, so they work offline too.
 self.addEventListener('message', (event) => {
   const data = event.data || {};
+  if (data.type === 'version') {
+    event.source?.postMessage({ type: 'sw-version', version: VERSION });
+    return;
+  }
   if (data.type !== 'warm' || !Array.isArray(data.urls)) return;
   event.waitUntil((async () => {
     const runtime = await caches.open(RUNTIME_CACHE);
