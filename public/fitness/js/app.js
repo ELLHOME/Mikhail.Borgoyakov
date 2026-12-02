@@ -11,9 +11,9 @@ import {
   computeBodyMetrics,
   loadImageElement,
   renderAnalysisOverlay,
-} from './cv-analyzer.js?v=20261124-45';
-import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261124-45';
-import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261124-45';
+} from './cv-analyzer.js?v=20261124-46';
+import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261124-46';
+import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261124-46';
 import {
   buildCardioTarget,
   buildNutritionGuidance,
@@ -26,11 +26,11 @@ import {
   normalizePlan,
   PLAN_VERSION,
   selectPlanWeek,
-} from './plan-generator.js?v=20261124-45';
-import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261124-45';
-import { mountHeroOrb } from './hero-orb.js?v=20261124-45';
-import './glass.js?v=20261124-45';
-import { initPwa } from './pwa.js?v=20261124-45';
+} from './plan-generator.js?v=20261124-46';
+import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261124-46';
+import { mountHeroOrb } from './hero-orb.js?v=20261124-46';
+import './glass.js?v=20261124-46';
+import { initPwa } from './pwa.js?v=20261124-46';
 import {
   HeartRateMonitor,
   HeartRateSession,
@@ -39,8 +39,8 @@ import {
   isHeartRateSupported,
   recoveryHr,
   zoneForHr,
-} from './heart-rate.js?v=20261124-45';
-import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261124-45';
+} from './heart-rate.js?v=20261124-46';
+import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261124-46';
 import {
   addWorkoutLog,
   compressImageDataUrl,
@@ -64,7 +64,7 @@ import {
   saveProfile,
   saveTheme,
   saveWaterByDate,
-} from './storage.js?v=20261124-45';
+} from './storage.js?v=20261124-46';
 
 const ANGLES = [
   {
@@ -1107,40 +1107,104 @@ function goalStreak(todayProgress) {
   return n;
 }
 
-const FISH_ASKS = {
-  'is-water': ['Воды совсем мало, мне трудно плавать. Налей стакан', 'Уже легче плыть! Ещё немного воды'],
-  'is-min': ['Мне тесно. Подвигайся хотя бы 10 минут', 'Уже легче плыть! Ещё немного движения'],
-  'is-kcal': ['Мне тесно. Тренировка наполнит сферу', 'Уже легче плыть! Тренировка даст простор'],
-};
+const HAMSTER_BORN_KEY = 'siluetika_hamster_born';
+const HAMSTER_FORMS = ['спортивный', 'в форме', 'пухленький', 'толстячок', 'колобок'];
+const DAY_MS = 86400000;
 
-/** The koi in the sphere speaks for the goal that lags the most. */
-function fishHint(rings, pct, streak) {
-  if (pct >= 100) {
-    return streak >= 2
-      ? `Мне просторно! ${streak} ${pluralRu(streak, 'день', 'дня', 'дней')} подряд все цели закрыты`
-      : 'Мне просторно! Все цели дня закрыты';
-  }
-  if (pct === 0) return 'Мне тесно и сухо. Налей воды или начни тренировку';
-  const share = (r) => (r.goal > 0 ? r.value / r.goal : 1);
-  const lag = rings.reduce((a, r) => (share(r) < share(a) ? r : a));
-  if (pct < 40) return FISH_ASKS[lag.cls][0];
-  if (pct < 75) return FISH_ASKS[lag.cls][1];
-  return `Почти просторно! До цели ${100 - pct}%`;
+function isActiveDay(dateKey) {
+  const a = activityForDate(dateKey);
+  return a.logs.length > 0 || a.minutes >= 10;
 }
 
-const KOI_ICON = '<svg class="hero-hint-fish" viewBox="0 0 26 14" aria-hidden="true"><path d="M1.5 7C4.5 2 11 1 15.5 4.2L23 1l-2.2 6 2.2 6-7.5-3.2C11 13 4.5 12 1.5 7z"/><circle cx="5.6" cy="6" r="1" fill="#0b1626"/></svg>';
+/**
+ * Hamster weight stage, 0 sporty … 4 round. The first idle day is a free rest day; every further
+ * idle day in a row adds a stage and every active day takes one off. Counted from his first day
+ * in the app, at most the last 30 days.
+ */
+function hamsterFat() {
+  const todayKey = getLocalDateKey();
+  let born = null;
+  try { born = localStorage.getItem(HAMSTER_BORN_KEY); } catch { /* private mode */ }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(born || '')) {
+    const first = (state.workouts || []).reduce((min, w) => {
+      const key = w.completedAt ? getLocalDateKey(new Date(w.completedAt)) : todayKey;
+      return key < min ? key : min;
+    }, todayKey);
+    born = first;
+    try { localStorage.setItem(HAMSTER_BORN_KEY, born); } catch { /* keeps working without storage */ }
+  }
+  const [y, m, d] = born.split('-').map(Number);
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const day = new Date(Math.max(new Date(y, m - 1, d, 12).getTime(), today.getTime() - 30 * DAY_MS));
+  let fat = 1;
+  let idle = 0;
+  for (; getLocalDateKey(day) < todayKey; day.setDate(day.getDate() + 1)) {
+    if (isActiveDay(getLocalDateKey(day))) {
+      fat = Math.max(0, fat - 1);
+      idle = 0;
+    } else if (++idle >= 2) {
+      fat = Math.min(4, fat + 1);
+    }
+  }
+  if (isActiveDay(todayKey)) fat = Math.max(0, fat - 1);
+  return fat;
+}
+
+/** What the hamster is doing right now, from the clock and the latest logs. */
+function hamsterScene(progress) {
+  const now = Date.now();
+  const hour = new Date().getHours();
+  const last = state.workouts?.[0];
+  const sinceWorkout = last?.completedAt ? (now - new Date(last.completedAt).getTime()) / 60000 : Infinity;
+  const kind = last?.type === 'cardio' ? 'cardio' : 'strength';
+  const lastMeal = getMealsForDate(getLocalDateKey()).reduce((max, meal) => Math.max(max, meal.createdAt ? new Date(meal.createdAt).getTime() : 0), 0);
+  const sinceMeal = lastMeal ? (now - lastMeal) / 60000 : Infinity;
+  const act = activityForDate();
+  const moved = act.logs.length > 0 || act.minutes > 0;
+  let scene = 'active';
+  if (sinceWorkout >= 0 && sinceWorkout < 90) scene = 'workout';
+  else if (hour >= 23 || hour < 6) scene = 'sleep';
+  else if (sinceMeal >= 0 && sinceMeal < 40) scene = 'eat';
+  else if (progress >= 1) scene = 'champion';
+  else if (hour < 10 && !moved) scene = 'morning';
+  else if (!moved && hour >= 12) scene = 'lazy';
+  return { scene, kind };
+}
+
+/** The hamster speaks for the day: what he is doing, how he feels and what he needs. */
+function hamsterHint(scene, fat, rings, pct, streak) {
+  if (scene === 'sleep') return 'Хр-р… Я сплю. Завтра побегаем вместе';
+  if (scene === 'workout') return fat <= 1 ? 'Вот это тренировка! Я тоже размялся' : 'Тренировка! Чувствую, как худею';
+  if (scene === 'champion') {
+    return streak >= 2
+      ? `Все цели закрыты ${streak} ${pluralRu(streak, 'день', 'дня', 'дней')} подряд! Я в отличной форме`
+      : 'Все цели дня закрыты! Я в отличной форме';
+  }
+  if (scene === 'eat') return 'Ням-ням! Щёки полные, спасибо за обед';
+  if (fat >= 4) return 'Я колобок… Пойдём на тренировку, пока я влезаю в колесо';
+  if (fat >= 3) return 'Я поправился. Пойдём потренируемся?';
+  if (scene === 'morning') return 'Доброе утро! Потягушки, и вперёд';
+  if (scene === 'lazy') return fat >= 2 ? 'Что-то мы засиделись. Подвигаемся?' : 'Скучно… Может, тренировка?';
+  const share = (r) => (r.goal > 0 ? r.value / r.goal : 1);
+  const lag = rings.reduce((a, r) => (share(r) < share(a) ? r : a));
+  if (lag.cls === 'is-water' && share(lag) < 0.5) return 'Пить хочется. Налей водички';
+  if (pct >= 75) return `Почти всё! До цели ${100 - pct}%`;
+  return 'Бегу! Ещё немного движения, и цели закрыты';
+}
+
+const HAMSTER_ICON = '<svg class="hero-hint-pet" viewBox="0 0 22 16" aria-hidden="true"><circle cx="5" cy="4.2" r="2.6"/><circle cx="17" cy="4.2" r="2.6"/><ellipse cx="11" cy="9.6" rx="8.6" ry="6.2"/><circle cx="7.6" cy="8.6" r="1.1" fill="#0b1626"/><circle cx="14.4" cy="8.6" r="1.1" fill="#0b1626"/><ellipse cx="11" cy="11" rx="1.3" ry="0.9" fill="#e8808c"/></svg>';
 
 function homeHeroCard() {
   const rings = todayActivityRings();
   const progress = dayProgress(rings);
   const pct = Math.round(progress * 100);
   const streak = goalStreak(progress);
-  const hint = fishHint(rings, pct, streak);
-  const streakLine = streak >= 1 && pct < 100
-    ? `<span class="hero-streak">Серия ${streak} ${pluralRu(streak, 'день', 'дня', 'дней')}, рыбка растёт</span>`
-    : '';
+  const fat = hamsterFat();
+  const { scene, kind } = hamsterScene(progress);
+  const hint = hamsterHint(scene, fat, rings, pct, streak);
   return `
-    <section class="home-hero" data-progress="${progress.toFixed(4)}" data-streak="${streak}" aria-label="Прогресс дня ${pct}%">
+    <section class="home-hero" data-progress="${progress.toFixed(4)}" data-scene="${scene}" data-kind="${kind}" data-fat="${fat}" aria-label="Прогресс дня ${pct}%">
       <div class="hero-stage" aria-hidden="true">
         <canvas class="hero-fx"></canvas>
       </div>
@@ -1148,9 +1212,10 @@ function homeHeroCard() {
       <div class="hero-copy">
         <span class="hero-label">Прогресс дня</span>
         <div class="hero-pct"><b class="hero-pct-num">${pct}</b><small>%</small></div>
-        <p class="hero-hint">${KOI_ICON}<span>${hint}</span></p>
-        ${streakLine}
-      </div>      <ul class="activity-legend hero-legend" data-home-go="history">
+        <p class="hero-hint">${HAMSTER_ICON}<span>${hint}</span></p>
+        <span class="hero-pet-form is-fat-${fat}" title="Каждый день без активности, кроме первого, хомяк полнеет, а каждый активный день худеет">Хомяк ${HAMSTER_FORMS[fat]}${fat >= 2 ? ', тренировка вернёт форму' : ''}</span>
+      </div>
+      <ul class="activity-legend hero-legend" data-home-go="history">
         ${rings.map((r) => `
           <li class="${r.cls} ${r.value >= r.goal ? 'is-done' : ''}">
             <span class="act-label"><i></i>${r.label}</span>
@@ -1268,7 +1333,7 @@ function homeLastWorkoutCard() {
     </article>`;
 }
 
-function renderHomeTab() {
+function renderHomeTab(event = null) {
   const grid = $('homeGrid');
   if (!grid) return;
   const now = new Date();
@@ -1284,7 +1349,9 @@ function renderHomeTab() {
     homeLastWorkoutCard(),
   ].join('');
   const hero = grid.querySelector('.home-hero');
-  mountHeroOrb(hero, Number(hero?.dataset.progress) || 0, { streak: Number(hero?.dataset.streak) || 0 });
+  mountHeroOrb(hero, Number(hero?.dataset.progress) || 0, {
+    pet: { scene: hero?.dataset.scene, kind: hero?.dataset.kind, fat: Number(hero?.dataset.fat) || 0, event },
+  });
   renderHomeHr();
 }
 
@@ -1308,7 +1375,7 @@ function runHomeAction(el) {
     openHrModal();
   } else if (action === 'water') {
     adjustDailyWater(250, getLocalDateKey());
-    renderHomeTab();
+    renderHomeTab('drink');
   }
 }
 

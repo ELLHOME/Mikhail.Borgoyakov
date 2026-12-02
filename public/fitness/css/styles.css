@@ -3649,8 +3649,9 @@ body { overflow-x: clip; }
 .hero-pct-num { font-weight: 200; font-size: clamp(4.6rem, 9vw, 6.2rem); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .hero-pct small { font-size: 1.7rem; font-weight: 300; margin: 0.5em 0 0 4px; color: var(--accent-bright); }
 .hero-hint { display: flex; align-items: flex-start; gap: 7px; max-width: 27ch; margin-top: 10px; font-size: 0.9rem; line-height: 1.4; color: var(--hero-muted); }
-.hero-hint-fish { flex: none; width: 20px; height: 11px; margin-top: 0.32em; fill: #ff8a66; filter: drop-shadow(0 0 6px rgba(255, 128, 96, 0.6)); }
-.hero-streak { margin-top: 8px; padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; color: #ffd2bf; background: rgba(255, 128, 96, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 150, 120, 0.25); }
+.hero-hint-pet { flex: none; width: 20px; height: 15px; margin-top: 0.12em; fill: #f0a862; filter: drop-shadow(0 0 6px rgba(240, 168, 98, 0.45)); }
+.hero-pet-form { margin-top: 8px; padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; line-height: 1.35; color: #ffe0bf; background: rgba(240, 168, 98, 0.14); box-shadow: inset 0 0 0 1px rgba(240, 168, 98, 0.26); }
+.hero-pet-form.is-fat-3, .hero-pet-form.is-fat-4 { color: #ffd0c4; background: rgba(255, 120, 96, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 120, 96, 0.3); }
 
 .hero-legend {
   grid-column: 1;
