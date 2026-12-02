@@ -11,9 +11,9 @@ import {
   computeBodyMetrics,
   loadImageElement,
   renderAnalysisOverlay,
-} from './cv-analyzer.js?v=20261124-44';
-import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261124-44';
-import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261124-44';
+} from './cv-analyzer.js?v=20261124-45';
+import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261124-45';
+import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261124-45';
 import {
   buildCardioTarget,
   buildNutritionGuidance,
@@ -26,11 +26,11 @@ import {
   normalizePlan,
   PLAN_VERSION,
   selectPlanWeek,
-} from './plan-generator.js?v=20261124-44';
-import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261124-44';
-import { mountHeroOrb } from './hero-orb.js?v=20261124-44';
-import './glass.js?v=20261124-44';
-import { initPwa } from './pwa.js?v=20261124-44';
+} from './plan-generator.js?v=20261124-45';
+import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261124-45';
+import { mountHeroOrb } from './hero-orb.js?v=20261124-45';
+import './glass.js?v=20261124-45';
+import { initPwa } from './pwa.js?v=20261124-45';
 import {
   HeartRateMonitor,
   HeartRateSession,
@@ -39,8 +39,8 @@ import {
   isHeartRateSupported,
   recoveryHr,
   zoneForHr,
-} from './heart-rate.js?v=20261124-44';
-import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261124-44';
+} from './heart-rate.js?v=20261124-45';
+import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261124-45';
 import {
   addWorkoutLog,
   compressImageDataUrl,
@@ -64,7 +64,7 @@ import {
   saveProfile,
   saveTheme,
   saveWaterByDate,
-} from './storage.js?v=20261124-44';
+} from './storage.js?v=20261124-45';
 
 const ANGLES = [
   {
@@ -1073,11 +1073,10 @@ function dailyBurnGoal() {
   return Math.max(150, Math.round((avg || 300) / 10) * 10);
 }
 
-function todayActivityRings() {
-  const today = getLocalDateKey();
-  const act = activityForDate(today);
+function activityRingsFor(dateKey) {
+  const act = activityForDate(dateKey);
   const target = getDailyNutritionTargets();
-  const waterMl = Number(state.waterByDate[today]) || 0;
+  const waterMl = Number(state.waterByDate[dateKey]) || 0;
   const waterGoal = target.waterMl || Math.round((target.waterLiters || 2.4) * 1000);
   return [
     { cls: 'is-kcal', label: 'Сожжено', value: act.kcal, goal: dailyBurnGoal(), unit: 'ккал' },
@@ -1086,23 +1085,62 @@ function todayActivityRings() {
   ];
 }
 
+function todayActivityRings() {
+  return activityRingsFor(getLocalDateKey());
+}
+
 /** Share of today's three goals reached, each goal capped at 100%. */
 function dayProgress(rings) {
   const parts = rings.map((r) => (r.goal > 0 ? Math.min(1, r.value / r.goal) : 0));
   return parts.reduce((a, v) => a + v, 0) / parts.length;
 }
 
+/** Days in a row with all three goals closed. An unfinished today does not break the run. */
+function goalStreak(todayProgress) {
+  const d = new Date();
+  let n = todayProgress >= 1 ? 1 : 0;
+  for (let i = 0; i < 366; i++) {
+    d.setDate(d.getDate() - 1);
+    if (dayProgress(activityRingsFor(getLocalDateKey(d))) < 1) break;
+    n++;
+  }
+  return n;
+}
+
+const FISH_ASKS = {
+  'is-water': ['Воды совсем мало, мне трудно плавать. Налей стакан', 'Уже легче плыть! Ещё немного воды'],
+  'is-min': ['Мне тесно. Подвигайся хотя бы 10 минут', 'Уже легче плыть! Ещё немного движения'],
+  'is-kcal': ['Мне тесно. Тренировка наполнит сферу', 'Уже легче плыть! Тренировка даст простор'],
+};
+
+/** The koi in the sphere speaks for the goal that lags the most. */
+function fishHint(rings, pct, streak) {
+  if (pct >= 100) {
+    return streak >= 2
+      ? `Мне просторно! ${streak} ${pluralRu(streak, 'день', 'дня', 'дней')} подряд все цели закрыты`
+      : 'Мне просторно! Все цели дня закрыты';
+  }
+  if (pct === 0) return 'Мне тесно и сухо. Налей воды или начни тренировку';
+  const share = (r) => (r.goal > 0 ? r.value / r.goal : 1);
+  const lag = rings.reduce((a, r) => (share(r) < share(a) ? r : a));
+  if (pct < 40) return FISH_ASKS[lag.cls][0];
+  if (pct < 75) return FISH_ASKS[lag.cls][1];
+  return `Почти просторно! До цели ${100 - pct}%`;
+}
+
+const KOI_ICON = '<svg class="hero-hint-fish" viewBox="0 0 26 14" aria-hidden="true"><path d="M1.5 7C4.5 2 11 1 15.5 4.2L23 1l-2.2 6 2.2 6-7.5-3.2C11 13 4.5 12 1.5 7z"/><circle cx="5.6" cy="6" r="1" fill="#0b1626"/></svg>';
+
 function homeHeroCard() {
   const rings = todayActivityRings();
   const progress = dayProgress(rings);
   const pct = Math.round(progress * 100);
-  const hint = pct >= 100
-    ? 'Все цели дня закрыты'
-    : pct === 0
-      ? 'Тренировка, активные минуты и вода наполняют сферу'
-      : `До цели осталось ${100 - pct}%`;
+  const streak = goalStreak(progress);
+  const hint = fishHint(rings, pct, streak);
+  const streakLine = streak >= 1 && pct < 100
+    ? `<span class="hero-streak">Серия ${streak} ${pluralRu(streak, 'день', 'дня', 'дней')}, рыбка растёт</span>`
+    : '';
   return `
-    <section class="home-hero" data-progress="${progress.toFixed(4)}" aria-label="Прогресс дня ${pct}%">
+    <section class="home-hero" data-progress="${progress.toFixed(4)}" data-streak="${streak}" aria-label="Прогресс дня ${pct}%">
       <div class="hero-stage" aria-hidden="true">
         <canvas class="hero-fx"></canvas>
       </div>
@@ -1110,9 +1148,9 @@ function homeHeroCard() {
       <div class="hero-copy">
         <span class="hero-label">Прогресс дня</span>
         <div class="hero-pct"><b class="hero-pct-num">${pct}</b><small>%</small></div>
-        <p class="hero-hint">${hint}</p>
-      </div>
-      <ul class="activity-legend hero-legend" data-home-go="history">
+        <p class="hero-hint">${KOI_ICON}<span>${hint}</span></p>
+        ${streakLine}
+      </div>      <ul class="activity-legend hero-legend" data-home-go="history">
         ${rings.map((r) => `
           <li class="${r.cls} ${r.value >= r.goal ? 'is-done' : ''}">
             <span class="act-label"><i></i>${r.label}</span>
@@ -1246,7 +1284,7 @@ function renderHomeTab() {
     homeLastWorkoutCard(),
   ].join('');
   const hero = grid.querySelector('.home-hero');
-  mountHeroOrb(hero, Number(hero?.dataset.progress) || 0);
+  mountHeroOrb(hero, Number(hero?.dataset.progress) || 0, { streak: Number(hero?.dataset.streak) || 0 });
   renderHomeHr();
 }
 

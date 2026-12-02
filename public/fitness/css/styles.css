@@ -3648,7 +3648,9 @@ body { overflow-x: clip; }
 }
 .hero-pct-num { font-weight: 200; font-size: clamp(4.6rem, 9vw, 6.2rem); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .hero-pct small { font-size: 1.7rem; font-weight: 300; margin: 0.5em 0 0 4px; color: var(--accent-bright); }
-.hero-hint { max-width: 24ch; margin-top: 10px; font-size: 0.9rem; line-height: 1.4; color: var(--hero-muted); }
+.hero-hint { display: flex; align-items: flex-start; gap: 7px; max-width: 27ch; margin-top: 10px; font-size: 0.9rem; line-height: 1.4; color: var(--hero-muted); }
+.hero-hint-fish { flex: none; width: 20px; height: 11px; margin-top: 0.32em; fill: #ff8a66; filter: drop-shadow(0 0 6px rgba(255, 128, 96, 0.6)); }
+.hero-streak { margin-top: 8px; padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; color: #ffd2bf; background: rgba(255, 128, 96, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 150, 120, 0.25); }
 
 .hero-legend {
   grid-column: 1;
