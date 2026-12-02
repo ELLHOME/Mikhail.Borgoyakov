@@ -14,6 +14,25 @@ const KEYS = {
   THEME: 'bodycoach_theme_v2',
 };
 
+/** Keys mirrored to the Telegram account; photos (IndexedDB) and device settings stay local. */
+export const SYNC_KEYS = [KEYS.PROFILE, KEYS.PLAN, KEYS.CHECKINS, KEYS.WORKOUTS, KEYS.MEALS, KEYS.WATER, KEYS.THEME];
+export const SYNC_COUNT_KEYS = {
+  profile: KEYS.PROFILE,
+  plan: KEYS.PLAN,
+  checkins: KEYS.CHECKINS,
+  workouts: KEYS.WORKOUTS,
+  meals: KEYS.MEALS,
+  water: KEYS.WATER,
+};
+
+function announce(name, key) {
+  try {
+    window.dispatchEvent(new CustomEvent(name, { detail: { key } }));
+  } catch {
+    // Non-browser environment
+  }
+}
+
 const IDB_NAME = 'bodycoach_media_db';
 const IDB_STORE = 'checkin_photos';
 const IDB_VERSION = 1;
@@ -50,10 +69,12 @@ function readJson(key, fallback) {
 function writeJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-    return true;
   } catch {
+    announce('siluetika:storage-error', key);
     return false;
   }
+  announce('siluetika:data', key);
+  return true;
 }
 
 export function loadProfile() {
@@ -120,11 +141,21 @@ export function saveAiSettings(settings) {
 }
 
 export function loadTheme() {
-  return localStorage.getItem(KEYS.THEME) || 'light';
+  try {
+    return localStorage.getItem(KEYS.THEME) || 'light';
+  } catch {
+    return 'light';
+  }
 }
 
 export function saveTheme(theme) {
-  localStorage.setItem(KEYS.THEME, theme);
+  try {
+    localStorage.setItem(KEYS.THEME, theme);
+  } catch {
+    announce('siluetika:storage-error', KEYS.THEME);
+    return;
+  }
+  announce('siluetika:data', KEYS.THEME);
 }
 
 /**

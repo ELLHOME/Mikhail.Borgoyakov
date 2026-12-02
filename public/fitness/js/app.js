@@ -11,9 +11,9 @@ import {
   computeBodyMetrics,
   loadImageElement,
   renderAnalysisOverlay,
-} from './cv-analyzer.js?v=20261124-46';
-import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261124-46';
-import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261124-46';
+} from './cv-analyzer.js?v=20261124-47';
+import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261124-47';
+import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261124-47';
 import {
   buildCardioTarget,
   buildNutritionGuidance,
@@ -26,11 +26,12 @@ import {
   normalizePlan,
   PLAN_VERSION,
   selectPlanWeek,
-} from './plan-generator.js?v=20261124-46';
-import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261124-46';
-import { mountHeroOrb } from './hero-orb.js?v=20261124-46';
-import './glass.js?v=20261124-46';
-import { initPwa } from './pwa.js?v=20261124-46';
+} from './plan-generator.js?v=20261124-47';
+import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261124-47';
+import { mountHeroOrb } from './hero-orb.js?v=20261124-47';
+import './glass.js?v=20261124-47';
+import { initPwa } from './pwa.js?v=20261124-47';
+import { cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261124-47';
 import {
   HeartRateMonitor,
   HeartRateSession,
@@ -39,8 +40,8 @@ import {
   isHeartRateSupported,
   recoveryHr,
   zoneForHr,
-} from './heart-rate.js?v=20261124-46';
-import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261124-46';
+} from './heart-rate.js?v=20261124-47';
+import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261124-47';
 import {
   addWorkoutLog,
   compressImageDataUrl,
@@ -64,7 +65,9 @@ import {
   saveProfile,
   saveTheme,
   saveWaterByDate,
-} from './storage.js?v=20261124-46';
+  SYNC_COUNT_KEYS,
+  SYNC_KEYS,
+} from './storage.js?v=20261124-47';
 
 const ANGLES = [
   {
@@ -1131,7 +1134,10 @@ function hamsterFat() {
       return key < min ? key : min;
     }, todayKey);
     born = first;
-    try { localStorage.setItem(HAMSTER_BORN_KEY, born); } catch { /* keeps working without storage */ }
+    try {
+      localStorage.setItem(HAMSTER_BORN_KEY, born);
+      window.dispatchEvent(new CustomEvent('siluetika:data', { detail: { key: HAMSTER_BORN_KEY } }));
+    } catch { /* keeps working without storage */ }
   }
   const [y, m, d] = born.split('-').map(Number);
   const today = new Date();
@@ -1426,6 +1432,183 @@ function renderProfileTab() {
   $('profileMusicVal').textContent = music?.playing ? music.shortTitle || music.title || 'Играет' : '';
   $('profileAiVal').textContent = state.aiSettings.enabled && isAiReady() ? 'Включён' : 'Выключен';
   $('profileThemeVal').textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Тёмное' : 'Светлое';
+  renderAccountCard();
+}
+
+/* --------------------------- Telegram account & sync --------------------------- */
+const ACCOUNT_DEV_API_KEY = 'siluetika:account-api';
+
+// Locally the account API only runs when a developer points the app at a bot API instance.
+function accountApiBase() {
+  if (IS_CLOUD_MODE) return CLOUD_API_BASE;
+  try { return localStorage.getItem(ACCOUNT_DEV_API_KEY) || ''; } catch { return ''; }
+}
+
+function formatSyncTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return getLocalDateKey(d) === getLocalDateKey() ? time : `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+function accountStatusText(acc) {
+  if (acc.status === 'syncing') return 'Сохраняем…';
+  if (acc.status === 'ok') return `Сохранено ${formatSyncTime(acc.lastSyncAt)}`;
+  if (acc.status === 'offline') return 'Нет связи, повторим позже';
+  if (acc.status === 'conflict') return 'Нужно выбрать данные';
+  if (acc.status === 'error') return 'Ошибка, нажмите, чтобы повторить';
+  return 'Ожидает';
+}
+
+function renderAccountCard(acc = getAccountState()) {
+  const group = $('accountGroup');
+  if (!group) return;
+  group.classList.toggle('hidden', !acc.available);
+  if (!acc.available) return;
+  const body = $('accountBody');
+  if (acc.user) {
+    const who = [acc.user.name, acc.user.username ? `@${acc.user.username}` : ''].filter(Boolean).join(' · ');
+    body.innerHTML = `
+      <div class="settings-row settings-row-static"><span class="settings-label">Telegram</span><span class="settings-value">${escapeHtml(who || 'Вход выполнен')}</span></div>
+      <button type="button" class="settings-row" data-acc="sync"><span class="settings-label">Синхронизация</span><span class="settings-value${acc.status === 'error' || acc.status === 'conflict' ? ' is-warn' : ''}">${escapeHtml(accountStatusText(acc))}</span></button>
+      <button type="button" class="settings-row" data-acc="logout"><span class="settings-label">Выйти из аккаунта</span></button>
+      ${acc.status === 'error' && acc.error ? `<p class="settings-note is-warn">${escapeHtml(acc.error)}</p>` : ''}`;
+    return;
+  }
+  const login = acc.login;
+  if (login?.phase === 'starting') {
+    body.innerHTML = `
+      <div class="account-login" role="status">
+        <p class="account-login-text"><span class="account-spinner" aria-hidden="true"></span>Подключаемся к серверу. Если он спал, это займёт до минуты.</p>
+        <button type="button" class="btn btn-ghost btn-sm" data-acc="cancel">Отмена</button>
+      </div>`;
+    return;
+  }
+  if (login?.phase === 'waiting') {
+    body.innerHTML = `
+      <div class="account-login">
+        <ol class="account-steps">
+          <li>Откройте бота в Telegram.</li>
+          <li>Нажмите «Запустить», затем «Войти».</li>
+          <li>Вернитесь сюда, вход выполнится сам.</li>
+        </ol>
+        <a class="btn btn-primary account-tg-btn" href="${escapeHtml(login.link)}" target="_blank" rel="noopener">Открыть Telegram</a>
+        <p class="account-login-text muted small" role="status"><span class="account-spinner" aria-hidden="true"></span>Ждём подтверждения в боте…</p>
+        <button type="button" class="btn btn-ghost btn-sm" data-acc="cancel">Отмена</button>
+      </div>`;
+    return;
+  }
+  body.innerHTML = `
+    <button type="button" class="settings-row" data-acc="login"><span class="settings-label">Войти через Telegram</span><span class="settings-value">Сохранить данные</span></button>
+    <p class="settings-note${login?.phase === 'error' ? ' is-warn' : ''}">${escapeHtml(
+      login?.phase === 'error'
+        ? login.error
+        : 'Сейчас всё хранится только в этом браузере. Войдите, чтобы данные не пропали и открывались на другом телефоне.'
+    )}</p>`;
+}
+
+function syncSummaryText(s) {
+  const parts = [
+    s.workouts && `${s.workouts} ${pluralRu(s.workouts, 'тренировка', 'тренировки', 'тренировок')}`,
+    s.meals && `${s.meals} ${pluralRu(s.meals, 'приём пищи', 'приёма пищи', 'приёмов пищи')}`,
+    s.checkins && `${s.checkins} ${pluralRu(s.checkins, 'замер', 'замера', 'замеров')}`,
+    s.waterDays && `вода за ${s.waterDays} ${pluralRu(s.waterDays, 'день', 'дня', 'дней')}`,
+  ].filter(Boolean);
+  if (!parts.length) parts.push(s.hasProfile || s.hasPlan ? 'анкета и план, без записей' : 'почти пусто');
+  const when = s.updatedAt
+    ? `Сохранено в аккаунт: ${formatSyncTime(s.updatedAt)}`
+    : s.lastActivity ? `Последняя запись: ${formatSyncTime(s.lastActivity)}` : '';
+  return { counts: parts.join(' · '), when };
+}
+
+let resolveSyncConflict = null;
+
+function askSyncConflict({ remote, local }) {
+  const fill = (id, s) => {
+    const t = syncSummaryText(s);
+    $(id).innerHTML = `<span>${escapeHtml(t.counts)}</span>${t.when ? `<span class="sync-choice-when">${escapeHtml(t.when)}</span>` : ''}`;
+  };
+  fill('syncChoiceRemote', remote);
+  fill('syncChoiceLocal', local);
+  $('syncConflictModal').classList.remove('hidden');
+  return new Promise((resolve) => {
+    resolveSyncConflict = resolve;
+  });
+}
+
+function finishSyncConflict(choice) {
+  const resolve = resolveSyncConflict;
+  resolveSyncConflict = null;
+  $('syncConflictModal').classList.add('hidden');
+  resolve?.(choice);
+}
+
+/** Re-reads everything from localStorage after an import or a download from the account. */
+function reloadStateFromStorage() {
+  state.profile = loadProfile();
+  state.plan = normalizePlan(loadActivePlan());
+  state.checkins = loadCheckins();
+  state.workouts = loadWorkoutLogs();
+  state.meals = loadMeals();
+  state.waterByDate = loadWaterByDate();
+  applyTheme(loadTheme());
+  syncProfileFormFromState();
+  renderPlanTab();
+  renderHistoryTab();
+  renderNutritionTab();
+  if (state.tab === 'home') renderHomeTab();
+  if (state.tab === 'profile') renderProfileTab();
+}
+
+let storageWarned = false;
+let persistAsked = false;
+
+function initStorageGuards() {
+  window.addEventListener('siluetika:storage-error', () => {
+    if (storageWarned) return;
+    storageWarned = true;
+    showToast(
+      getAccountState().user
+        ? 'Браузер не дал сохранить данные на устройстве. Последние изменения могут не сохраниться'
+        : 'Браузер не дал сохранить данные. Войдите через Telegram в профиле, чтобы их не потерять',
+      true
+    );
+  });
+  // Asked on the first real save: browsers grant it more readily after user activity.
+  window.addEventListener('siluetika:data', () => {
+    if (persistAsked || !navigator.storage?.persist) return;
+    persistAsked = true;
+    navigator.storage.persisted?.().then((done) => done || navigator.storage.persist()).catch(() => {});
+  });
+}
+
+function initAccountUi() {
+  $('accountBody')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-acc]');
+    if (!btn) return;
+    const action = btn.dataset.acc;
+    if (action === 'login') startLogin();
+    if (action === 'cancel') cancelLogin();
+    if (action === 'sync') syncNow({ force: true });
+    if (action === 'logout') {
+      if (!window.confirm('Выйти из аккаунта? Данные останутся и на этом устройстве, и в аккаунте.')) return;
+      await logout();
+      showToast('Вы вышли из аккаунта');
+    }
+  });
+  document.querySelectorAll('[data-sync-choice]').forEach((btn) => {
+    btn.addEventListener('click', () => finishSyncConflict(btn.dataset.syncChoice === 'later' ? null : btn.dataset.syncChoice));
+  });
+  initAccount({
+    apiBase: accountApiBase(),
+    keys: [...SYNC_KEYS, HAMSTER_BORN_KEY],
+    mealsKey: SYNC_COUNT_KEYS.meals,
+    countKeys: SYNC_COUNT_KEYS,
+    toast: showToast,
+    onChange: renderAccountCard,
+    onRemoteApplied: reloadStateFromStorage,
+    askConflict: askSyncConflict,
+  });
 }
 
 function handlePhotoFile(angleKey, file) {
@@ -4511,6 +4694,10 @@ function openAiSettingsModal() {
 }
 
 function closeModal(id) {
+  if (id === 'syncConflictModal') {
+    finishSyncConflict(null);
+    return;
+  }
   $(id).classList.add('hidden');
   if (id === 'cameraModal') {
     stopCameraStream();
@@ -4885,16 +5072,7 @@ function initEvents() {
     reader.onload = () => {
       try {
         importAllDataJson(reader.result);
-        state.profile = loadProfile();
-        state.plan = normalizePlan(loadActivePlan());
-        state.checkins = loadCheckins();
-        state.workouts = loadWorkoutLogs();
-        state.meals = loadMeals();
-        state.waterByDate = loadWaterByDate();
-        syncProfileFormFromState();
-        renderPlanTab();
-        renderHistoryTab();
-        renderNutritionTab();
+        reloadStateFromStorage();
         showToast('Данные успешно восстановлены!');
       } catch (err) {
         showToast(`Не удалось импортировать файл: ${err.message}`, true);
@@ -5229,6 +5407,8 @@ function bootstrap() {
   renderAnglesGrid();
   syncProfileFormFromState();
   initEvents();
+  initStorageGuards();
+  initAccountUi();
   initPwa({ toast: showToast });
   upgradeLegacyPlan();
   if (state.plan) renderPlanTab();

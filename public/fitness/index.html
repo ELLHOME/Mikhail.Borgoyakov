@@ -18,8 +18,8 @@
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg?v=logo2">
   <link rel="icon" type="image/png" sizes="64x64" href="./assets/brand/favicon-64.png?v=logo2">
   <link rel="apple-touch-icon" href="./assets/brand/apple-touch-icon.png?v=logo3">
-  <link rel="stylesheet" href="./css/styles.css?v=20261124-46">
-  <link rel="stylesheet" href="./css/glass.css?v=20261124-46">
+  <link rel="stylesheet" href="./css/styles.css?v=20261124-47">
+  <link rel="stylesheet" href="./css/glass.css?v=20261124-47">
   <script>
     // Launch splash for the installed app: decided before first paint so the app never flashes underneath.
     (function () {
@@ -799,6 +799,11 @@
           <button type="button" class="btn btn-icon" data-profile-edit="about" title="Изменить данные" aria-label="Изменить данные"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </div>
 
+        <div class="settings-group hidden" id="accountGroup">
+          <span class="settings-title">Аккаунт</span>
+          <div id="accountBody"></div>
+        </div>
+
         <div class="settings-group">
           <span class="settings-title">Тренировки</span>
           <button type="button" class="settings-row" data-profile-edit="goal"><span class="settings-label">Цель</span><span class="settings-value" id="profileGoalVal"></span></button>
@@ -1265,6 +1270,28 @@
     </div>
   </div>
 
+  <div class="modal-backdrop hidden" id="syncConflictModal" role="dialog" aria-modal="true" aria-labelledby="syncConflictTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3 id="syncConflictTitle">Какие данные оставить?</h3>
+          <p class="muted small">В аккаунте и на этом устройстве разные записи. Выберите, какие оставить, другие заменятся.</p>
+        </div>
+      </div>
+      <div class="sync-choice-list">
+        <button type="button" class="sync-choice" data-sync-choice="remote">
+          <span class="sync-choice-title">Из аккаунта</span>
+          <span class="sync-choice-meta" id="syncChoiceRemote"></span>
+        </button>
+        <button type="button" class="sync-choice" data-sync-choice="local">
+          <span class="sync-choice-title">С этого устройства</span>
+          <span class="sync-choice-meta" id="syncChoiceLocal"></span>
+        </button>
+      </div>
+      <button type="button" class="btn btn-ghost sync-choice-later" data-sync-choice="later">Решить позже</button>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="meal-scan-screen hidden" id="mealScanScreen" role="dialog" aria-modal="true" aria-labelledby="mealScanTitle">
     <div class="mss-column">
@@ -1325,6 +1352,6 @@
       apiBase: 'https://ellhome-bot-api.onrender.com'
     };
   </script>
-  <script type="module" src="./js/app.js?v=20261124-46"></script>
+  <script type="module" src="./js/app.js?v=20261124-47"></script>
 </body>
 </html>
