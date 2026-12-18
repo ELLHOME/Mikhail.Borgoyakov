@@ -38,6 +38,11 @@
   };
   new MutationObserver(() => place(true)).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
   addEventListener('resize', () => place(false));
+  // Switching modes changes tab widths without a window resize.
+  if ('ResizeObserver' in window) {
+    const resize = new ResizeObserver(() => place(false));
+    nav.querySelectorAll('.nav-tab').forEach((tab) => resize.observe(tab));
+  }
   document.fonts?.ready.then(() => place(false));
   place(false);
 })();

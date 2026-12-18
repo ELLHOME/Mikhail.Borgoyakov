@@ -11,9 +11,9 @@ import {
   computeBodyMetrics,
   loadImageElement,
   renderAnalysisOverlay,
-} from './cv-analyzer.js?v=20261124-47';
-import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261124-47';
-import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261124-47';
+} from './cv-analyzer.js?v=20261218-48';
+import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261218-48';
+import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261218-48';
 import {
   buildCardioTarget,
   buildNutritionGuidance,
@@ -26,12 +26,12 @@ import {
   normalizePlan,
   PLAN_VERSION,
   selectPlanWeek,
-} from './plan-generator.js?v=20261124-47';
-import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261124-47';
-import { mountHeroOrb } from './hero-orb.js?v=20261124-47';
-import './glass.js?v=20261124-47';
-import { initPwa } from './pwa.js?v=20261124-47';
-import { cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261124-47';
+} from './plan-generator.js?v=20261218-48';
+import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261218-48';
+import { mountHeroOrb } from './hero-orb.js?v=20261218-48';
+import './glass.js?v=20261218-48';
+import { initPwa } from './pwa.js?v=20261218-48';
+import { cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261218-48';
 import {
   HeartRateMonitor,
   HeartRateSession,
@@ -40,8 +40,9 @@ import {
   isHeartRateSupported,
   recoveryHr,
   zoneForHr,
-} from './heart-rate.js?v=20261124-47';
-import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261124-47';
+} from './heart-rate.js?v=20261218-48';
+import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261218-48';
+import { changeSize, dailyTotals, getLocalDateKey, initDiaryProgress, shiftDateKey } from './diary-progress.js?v=20261218-48';
 import {
   addWorkoutLog,
   compressImageDataUrl,
@@ -52,6 +53,8 @@ import {
   loadAiSettings,
   loadCheckinPhotos,
   loadCheckins,
+  hasProfile,
+  loadDiary,
   loadMeals,
   loadProfile,
   loadTheme,
@@ -67,7 +70,7 @@ import {
   saveWaterByDate,
   SYNC_COUNT_KEYS,
   SYNC_KEYS,
-} from './storage.js?v=20261124-47';
+} from './storage.js?v=20261218-48';
 
 const ANGLES = [
   {
@@ -169,6 +172,8 @@ const state = {
   navTab: 'home',
   wizard: { step: 0, edit: false, returnTab: 'home' },
   profile: loadProfile(),
+  diary: loadDiary(),
+  report: 'sport',
   aiSettings: loadAiSettings(),
   envProviders: [],
   cloudAi: { checked: false, ready: false, provider: 'gemini', model: '' },
@@ -485,8 +490,52 @@ function applyTheme(theme) {
 }
 
 const NAV_TABS = ['home', 'plan', 'nutrition', 'history', 'profile'];
+const foodOnly = () => state.diary.mode === 'food';
+const FOOD_GOALS = {
+  maintain: { label: 'Поддержание веса', formula: 'maintain' },
+  loss: { label: 'Снижение веса', formula: 'recomp' },
+  gain: { label: 'Набор веса', formula: 'muscle' },
+};
+const foodGoal = () => Object.hasOwn(FOOD_GOALS, state.diary.goal) ? state.diary.goal : 'maintain';
+let renderDiaryReport;
+
+function commitDiary(profile, diary) {
+  if (!saveProfile(profile, diary)) return false;
+  state.profile = profile;
+  state.diary = diary;
+  return true;
+}
+
+function applyMode() {
+  const food = foodOnly();
+  document.body.classList.toggle('food-mode', food);
+  document.title = food ? 'Силуэтика — дневник питания' : 'Силуэтика — питание, тренировки и прогресс';
+  document.querySelectorAll('#profileMode [data-mode]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.mode === (food ? 'food' : 'full')));
+  });
+  $('firstModeChoice').classList.toggle('hidden', hasProfile());
+  $('setupDiary').classList.toggle('hidden', !food || !state.diary.needsSetup);
+  if (food) {
+    if (musicController?.getState().playing || musicController?.getState().buffering) musicController.pause();
+    if (['connected', 'connecting', 'reconnecting'].includes(hrMonitor?.getState().status)) hrMonitor.disconnect();
+    destroyPlanCardPlayers();
+  }
+}
+
+function chooseMode(mode) {
+  const first = !hasProfile();
+  if (!first && foodOnly() === (mode === 'food')) return;
+  const diary = { ...state.diary, mode };
+  if (first) diary.needsSetup = true;
+  if (!commitDiary(state.profile, diary)) return;
+  state.report = 'sport';
+  applyMode();
+  switchTab(foodOnly() ? 'nutrition' : 'home');
+  if (foodOnly() && diary.needsSetup) openWizard('about', { edit: true });
+}
 
 function switchTab(tabName) {
+  if (foodOnly() && !['nutrition', 'history', 'profile', 'capture'].includes(tabName)) tabName = 'nutrition';
   state.tab = tabName;
   if (NAV_TABS.includes(tabName)) state.navTab = tabName;
   // Wizard and analysis screens keep the section they were opened from highlighted.
@@ -839,6 +888,10 @@ function renderAnglesGrid() {
 
 /* --------------------------- Step-by-step profile & photo wizard --------------------------- */
 function openWizard(stepKey = 'about', { edit = false } = {}) {
+  if (foodOnly()) {
+    stepKey = 'about';
+    edit = true;
+  }
   const from = state.tab === 'capture' ? state.wizard.returnTab : state.navTab;
   state.wizard = {
     step: Math.max(0, WIZARD_STEPS.indexOf(stepKey)),
@@ -911,7 +964,7 @@ function wizardNext() {
     saveWizardEdits();
     return;
   }
-  if (!PHOTO_STEPS.has(key) && key !== 'finish') readProfileFromForm();
+  if (!PHOTO_STEPS.has(key) && key !== 'finish' && !readProfileFromForm()) return;
   state.wizard.step = Math.min(state.wizard.step + 1, WIZARD_STEPS.length - 1);
   renderWizard();
 }
@@ -929,6 +982,7 @@ function wizardBack() {
 function saveWizardEdits() {
   const before = { ...state.profile };
   const profile = readProfileFromForm();
+  if (!profile) return;
   const planChanged = ['goal', 'equipment', 'level', 'daysPerWeek'].some((k) => before[k] !== profile[k]);
   if (planChanged && state.plan) {
     const lostAi = rebuildPlanFromProfile();
@@ -967,7 +1021,7 @@ function renderWizardFinish() {
 }
 
 function buildPlanWithoutPhotos() {
-  readProfileFromForm();
+  if (!readProfileFromForm()) return;
   rebuildPlanFromProfile();
   switchTab('plan');
   showToast('План составлен по анкете. Добавьте фото позже, чтобы учесть осанку');
@@ -1340,6 +1394,8 @@ function homeLastWorkoutCard() {
 }
 
 function renderHomeTab(event = null) {
+  if (foodOnly()) return;
+  $('firstModeChoice').classList.toggle('hidden', hasProfile());
   const grid = $('homeGrid');
   if (!grid) return;
   const now = new Date();
@@ -1409,12 +1465,14 @@ function renderProfileTab() {
   if (!$('tab-profile')) return;
   const p = state.profile || {};
   const age = Number(p.age) || 28;
+  $('foodGoalValue').textContent = FOOD_GOALS[foodGoal()].label;
   $('profileSummaryLine').textContent = [
     SEX_LABELS[p.sex],
     `${age} ${pluralRu(age, 'год', 'года', 'лет')}`,
     `${p.heightCm || 178} см`,
     `${p.weightKg || 78} кг`,
   ].filter(Boolean).join(' • ');
+  if (foodOnly() && state.diary.needsSetup) $('profileSummaryLine').textContent = 'Укажите данные для расчёта нормы';
   const days = Number(p.daysPerWeek) || 3;
   $('profileGoalVal').textContent = GOAL_LABELS[p.goal] || '';
   $('profilePlaceVal').textContent = EQUIPMENT_LABELS[p.equipment] || '';
@@ -1511,10 +1569,11 @@ function syncSummaryText(s) {
   const parts = [
     s.workouts && `${s.workouts} ${pluralRu(s.workouts, 'тренировка', 'тренировки', 'тренировок')}`,
     s.meals && `${s.meals} ${pluralRu(s.meals, 'приём пищи', 'приёма пищи', 'приёмов пищи')}`,
-    s.checkins && `${s.checkins} ${pluralRu(s.checkins, 'замер', 'замера', 'замеров')}`,
+    s.checkins && `${s.checkins} ${pluralRu(s.checkins, 'фотозамер', 'фотозамера', 'фотозамеров')}`,
+    s.sizeDays && `замеры за ${s.sizeDays} ${pluralRu(s.sizeDays, 'день', 'дня', 'дней')}`,
     s.waterDays && `вода за ${s.waterDays} ${pluralRu(s.waterDays, 'день', 'дня', 'дней')}`,
   ].filter(Boolean);
-  if (!parts.length) parts.push(s.hasProfile || s.hasPlan ? 'анкета и план, без записей' : 'почти пусто');
+  if (!parts.length) parts.push(s.hasPlan ? 'анкета и план, без записей' : s.hasProfile ? 'только профиль' : 'почти пусто');
   const when = s.updatedAt
     ? `Сохранено в аккаунт: ${formatSyncTime(s.updatedAt)}`
     : s.lastActivity ? `Последняя запись: ${formatSyncTime(s.lastActivity)}` : '';
@@ -1545,19 +1604,26 @@ function finishSyncConflict(choice) {
 
 /** Re-reads everything from localStorage after an import or a download from the account. */
 function reloadStateFromStorage() {
+  const wasFood = foodOnly();
   state.profile = loadProfile();
+  state.diary = loadDiary();
   state.plan = normalizePlan(loadActivePlan());
   state.checkins = loadCheckins();
   state.workouts = loadWorkoutLogs();
   state.meals = loadMeals();
   state.waterByDate = loadWaterByDate();
   applyTheme(loadTheme());
+  $('sizeDialog').close();
+  applyMode();
   syncProfileFormFromState();
-  renderPlanTab();
-  renderHistoryTab();
-  renderNutritionTab();
-  if (state.tab === 'home') renderHomeTab();
-  if (state.tab === 'profile') renderProfileTab();
+  if (!foodOnly()) renderPlanTab();
+  if (wasFood !== foodOnly()) {
+    state.report = 'sport';
+    switchTab('home');
+  } else if (state.tab === 'history') renderHistoryTab();
+  else if (state.tab === 'nutrition') renderNutritionTab();
+  else if (state.tab === 'home') renderHomeTab();
+  else if (state.tab === 'profile') renderProfileTab();
 }
 
 let storageWarned = false;
@@ -1624,15 +1690,17 @@ function handlePhotoFile(angleKey, file) {
 
 function syncProfileFormFromState() {
   const p = state.profile;
-  $('profileAge').value = p.age || 28;
-  $('profileHeight').value = p.heightCm || 178;
-  $('profileWeight').value = p.weightKg || 78;
+  const first = foodOnly() && state.diary.needsSetup;
+  $('foodGoal').value = foodGoal();
+  $('profileAge').value = first ? '' : p.age || 28;
+  $('profileHeight').value = first ? '' : p.heightCm || 178;
+  $('profileWeight').value = first && !state.diary.originalWeight ? '' : p.weightKg || 78;
 
   const setRadio = (name, val) => {
     const el = document.querySelector(`input[name="${name}"][value="${val}"]`);
     if (el) el.checked = true;
   };
-  setRadio('sex', p.sex || 'male');
+  setRadio('sex', first ? 'unspecified' : p.sex || 'male');
   setRadio('goal', p.goal || 'recomp');
   setRadio('equipment', p.equipment || 'home_bodyweight');
   setRadio('level', p.level || 'beginner');
@@ -1651,8 +1719,19 @@ function readProfileFromForm() {
     level: fd.get('level') || 'beginner',
     daysPerWeek: Number(fd.get('daysPerWeek')) || 3,
   };
-  state.profile = profile;
-  saveProfile(profile);
+  const diary = { ...state.diary, needsSetup: false };
+  if (foodOnly()) {
+    diary.goal = $('foodGoal').value;
+    for (const key of ['goal', 'equipment', 'level', 'daysPerWeek']) profile[key] = state.profile[key];
+  }
+  const about = WIZARD_STEPS[state.wizard.step] === 'about';
+  if (about && (profile.weightKg !== state.profile.weightKg || (foodOnly() && state.diary.needsSetup))) {
+    const today = getLocalDateKey();
+    const row = { ...diary.sizes?.[today], weightKg: profile.weightKg };
+    const next = changeSize(state.diary.needsSetup ? profile : state.profile, diary, today, row);
+    if (!commitDiary(profile, next.diary)) return null;
+  } else if (!commitDiary(profile, diary)) return null;
+  $('setupDiary').classList.add('hidden');
   return profile;
 }
 
@@ -1994,6 +2073,7 @@ async function runFullAnalysis() {
   }
 
   const profile = readProfileFromForm();
+  if (!profile) return;
   readInlineAiToState(true);
   const btn = $('runAnalysisBtn');
   const statusEl = $('analyzeStatus');
@@ -3308,6 +3388,13 @@ async function saveCurrentCheckin() {
 }
 
 async function renderHistoryTab() {
+  const food = foodOnly() || state.report === 'food';
+  $('sportReport').classList.toggle('hidden', food);
+  $('diaryReport').classList.toggle('hidden', !food);
+  document.querySelectorAll('[data-report]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.report === state.report));
+  });
+  if (food) return renderDiaryReport();
   state.checkins = loadCheckins();
   state.workouts = loadWorkoutLogs();
 
@@ -3643,20 +3730,6 @@ function round1(val) {
   return Math.round((Number(val) || 0) * 10) / 10;
 }
 
-function getLocalDateKey(d = new Date()) {
-  const yr = d.getFullYear();
-  const mo = String(d.getMonth() + 1).padStart(2, '0');
-  const da = String(d.getDate()).padStart(2, '0');
-  return `${yr}-${mo}-${da}`;
-}
-
-function shiftDateKey(dateKey, deltaDays) {
-  const parts = String(dateKey || '').split('-').map(Number);
-  const base = parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0) : new Date();
-  base.setDate(base.getDate() + deltaDays);
-  return getLocalDateKey(base);
-}
-
 function formatDateKeyLabel(dateKey) {
   const today = getLocalDateKey();
   const yesterday = shiftDateKey(today, -1);
@@ -3686,6 +3759,14 @@ function setSelectedMealType(mealType) {
 }
 
 function getDailyNutritionTargets() {
+  if (foodOnly()) {
+    // Reuse the existing nutrition formulas with the base activity level, independently of any saved plan.
+    const { label, formula } = FOOD_GOALS[foodGoal()];
+    const target = buildNutritionGuidance({ ...state.profile, goal: formula, daysPerWeek: 0 });
+    delete target.stepsTarget;
+    target.kcalNote = label;
+    return target;
+  }
   return buildNutritionGuidance(state.profile, state.metrics || {}, state.aiAnalysis);
 }
 
@@ -3894,6 +3975,8 @@ async function callMealVisionApi() {
   const note = $('mealNoteInput').value.trim();
   const mealType = getSelectedMealType();
   const dailyTarget = getDailyNutritionTargets();
+  const { weightKg, sex, heightCm, age } = state.profile;
+  const profile = foodOnly() ? { weightKg, sex, heightCm, age, goal: dailyTarget.kcalNote } : state.profile;
   const compactPhoto = state.nutrition.photo
     ? await compressImageDataUrl(state.nutrition.photo, 840, 0.8)
     : '';
@@ -3915,7 +3998,7 @@ async function callMealVisionApi() {
           photo: compactPhoto,
           note,
           mealType,
-          profile: state.profile,
+          profile,
           dailyTarget,
         }),
       });
@@ -3963,7 +4046,7 @@ async function callMealVisionApi() {
       photo: compactPhoto,
       note,
       mealType,
-      profile: state.profile,
+      profile,
       dailyTarget,
     }),
   });
@@ -4467,18 +4550,13 @@ function renderNutritionMacroCards() {
   const target = getDailyNutritionTargets();
   const dayMeals = getMealsForDate(dateKey);
 
-  const eaten = {
-    kcal: Math.round(dayMeals.reduce((a, m) => a + (Number(m.totals?.kcal) || 0), 0)),
-    protein: round1(dayMeals.reduce((a, m) => a + (Number(m.totals?.protein) || 0), 0)),
-    fat: round1(dayMeals.reduce((a, m) => a + (Number(m.totals?.fat) || 0), 0)),
-    carbs: round1(dayMeals.reduce((a, m) => a + (Number(m.totals?.carbs) || 0), 0)),
-    fiber: round1(dayMeals.reduce((a, m) => a + (Number(m.totals?.fiber) || 0), 0)),
-  };
+  const eaten = dailyTotals(dayMeals);
   const waterMl = Number(state.waterByDate[dateKey]) || 0;
   const targetWaterMl = target.waterMl || Math.round((target.waterLiters || 2.4) * 1000);
 
-  const goalName = GOAL_LABELS[state.profile.goal] || 'Сбалансированная форма';
-  $('nutritionTargetSub').textContent = `Цель: ${goalName} • ${state.profile.weightKg} кг`;
+  const goalName = foodOnly() ? target.kcalNote : GOAL_LABELS[state.profile.goal] || 'Сбалансированная форма';
+  $('nutritionTargetSub').textContent = foodOnly() && state.diary.needsSetup
+    ? 'Пример нормы до заполнения профиля' : `Цель: ${goalName} • ${state.profile.weightKg} кг`;
 
   const pct = (val, max) => (max > 0 ? Math.min(100, Math.round((val / max) * 100)) : 0);
   const kcalPctRaw = target.targetKcal > 0 ? Math.round((eaten.kcal / target.targetKcal) * 100) : 0;
@@ -4714,6 +4792,16 @@ function closeModal(id) {
 
 /* --------------------------- Event Wiring & Init --------------------------- */
 function initEvents() {
+  renderDiaryReport = initDiaryProgress(state, commitDiary, showToast);
+  document.querySelectorAll('[data-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => chooseMode(btn.dataset.mode));
+  });
+  document.querySelectorAll('[data-report]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.report = btn.dataset.report;
+      renderHistoryTab();
+    });
+  });
   // Header nav & theme
   $('brandHome').addEventListener('click', () => switchTab('home'));
   document.querySelectorAll('.nav-tab').forEach((btn) => {
@@ -5393,6 +5481,9 @@ function upgradeLegacyPlan() {
 }
 
 function bootstrap() {
+  for (const [value, { label }] of Object.entries(FOOD_GOALS)) {
+    $('foodGoal').add(new Option(label, value));
+  }
   state.nutrition.selectedDate = getLocalDateKey();
   setSelectedMealType(pickDefaultMealTypeByHour());
   musicController = new WorkoutMusicController(renderMusicPlayerUi);
@@ -5410,13 +5501,16 @@ function bootstrap() {
   initStorageGuards();
   initAccountUi();
   initPwa({ toast: showToast });
-  upgradeLegacyPlan();
-  if (state.plan) renderPlanTab();
-  renderNutritionTab();
+  applyMode();
+  if (!foodOnly()) {
+    upgradeLegacyPlan();
+    if (state.plan) renderPlanTab();
+    preloadExerciseSprites(EXERCISES.slice(0, 6).map((e) => e.animId));
+  }
+  if (!foodOnly()) renderNutritionTab();
   switchTab('home');
   detectServerEnvProviders();
   trackVisit();
-  preloadExerciseSprites(EXERCISES.slice(0, 6).map((e) => e.animId));
 }
 
 bootstrap();

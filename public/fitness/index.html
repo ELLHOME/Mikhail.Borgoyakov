@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <title>Силуэтика — анализ фигуры по фото и план тренировок</title>
+  <title>Силуэтика — питание, тренировки и прогресс</title>
   <meta name="theme-color" id="themeColorMeta" content="#d3e1f0">
   <meta name="application-name" content="Силуэтика">
   <meta name="mobile-web-app-capable" content="yes">
@@ -18,8 +18,8 @@
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg?v=logo2">
   <link rel="icon" type="image/png" sizes="64x64" href="./assets/brand/favicon-64.png?v=logo2">
   <link rel="apple-touch-icon" href="./assets/brand/apple-touch-icon.png?v=logo3">
-  <link rel="stylesheet" href="./css/styles.css?v=20261124-47">
-  <link rel="stylesheet" href="./css/glass.css?v=20261124-47">
+  <link rel="stylesheet" href="./css/styles.css?v=20261218-48">
+  <link rel="stylesheet" href="./css/glass.css?v=20261218-48">
   <script>
     // Launch splash for the installed app: decided before first paint so the app never flashes underneath.
     (function () {
@@ -172,6 +172,13 @@
           <span class="home-date" id="homeDate"></span>
           <h1 class="home-title" id="homeTitle">Привет!</h1>
         </div>
+        <div class="settings-group mode-choice hidden" id="firstModeChoice">
+          <h2>Как хотите пользоваться Силуэтикой?</h2>
+          <div class="mode-options">
+            <button type="button" class="btn btn-outline" data-mode="full">Тренировки и питание</button>
+            <button type="button" class="btn btn-outline" data-mode="food">Только питание</button>
+          </div>
+        </div>
         <div class="install-card hidden" id="installCard">
           <img class="install-card-icon" src="./assets/brand/icon-192.png" alt="" width="44" height="44">
           <div class="install-card-copy">
@@ -201,7 +208,8 @@
               <div class="wizard-head">
                 <span class="wizard-eyebrow">Анкета</span>
                 <h2>Расскажите о себе</h2>
-                <p class="muted">По этим данным рассчитаем нагрузку, калории и пульсовые зоны.</p>
+                <p class="muted sport-only">По этим данным рассчитаем нагрузку, калории и пульсовые зоны.</p>
+                <p class="muted food-only">Укажите свои данные для расчёта дневной нормы калорий и БЖУ.</p>
               </div>
               <div class="segmented" id="sexChoices">
                 <label><input type="radio" name="sex" value="male" checked><span>Мужчина</span></label>
@@ -211,8 +219,11 @@
               <div class="wizard-num-grid">
                 <label class="num-card"><span>Возраст</span><input type="number" name="age" id="profileAge" min="14" max="85" value="28" inputmode="numeric"><small>лет</small></label>
                 <label class="num-card"><span>Рост</span><input type="number" name="heightCm" id="profileHeight" min="120" max="230" value="178" inputmode="numeric"><small>см</small></label>
-                <label class="num-card"><span>Вес</span><input type="number" name="weightKg" id="profileWeight" min="35" max="220" step="0.5" value="78" inputmode="decimal"><small>кг</small></label>
+                <label class="num-card"><span>Вес</span><input type="number" name="weightKg" id="profileWeight" min="35" max="220" step="0.1" value="78" inputmode="decimal"><small>кг</small></label>
               </div>
+              <label class="field food-only">Цель питания
+                <select id="foodGoal"></select>
+              </label>
             </div>
 
             <div class="wizard-step" data-step="goal">
@@ -593,6 +604,45 @@
       </section>
       <!-- TAB 4: PROGRESS & HISTORY -->
       <section class="tab-panel" id="tab-history">
+        <div class="report-switch sport-only" role="group" aria-label="Раздел прогресса" id="historyView">
+          <button type="button" data-report="sport" aria-pressed="true">Тренировки и фигура</button>
+          <button type="button" data-report="food" aria-pressed="false">Питание и замеры</button>
+        </div>
+        <div id="diaryReport" class="hidden">
+          <div class="report-heading">
+            <h1>Питание и замеры</h1>
+            <div class="report-switch" role="group" aria-label="Период">
+              <button type="button" data-period="7" aria-pressed="true">7 дней</button>
+              <button type="button" data-period="30" aria-pressed="false">30 дней</button>
+            </div>
+          </div>
+          <div class="progress-card">
+            <div class="progress-card-head">
+              <h2>Вес и объёмы</h2>
+              <button type="button" class="btn btn-outline btn-sm" id="recordSize">Записать замер</button>
+            </div>
+            <div class="report-grid">
+              <div id="bodyStats"></div>
+              <div id="bodyTrend" class="report-chart"></div>
+            </div>
+            <details id="sizeHistory">
+              <summary></summary>
+              <div id="sizeRows"></div>
+            </details>
+          </div>
+          <div class="progress-card">
+            <div class="progress-card-head">
+              <h2>Питание за день</h2>
+              <button type="button" class="btn btn-outline btn-sm" data-goto-tab="nutrition">В дневник</button>
+            </div>
+            <div class="report-grid">
+              <div id="foodStats"></div>
+              <div id="foodTrend" class="report-chart"></div>
+            </div>
+            <p class="muted small" id="foodCoverage"></p>
+          </div>
+        </div>
+        <div id="sportReport">
         <div class="history-kpis" id="historyKpis"></div>
 
         <div class="progress-grid">
@@ -622,6 +672,7 @@
           <div id="compareContainer"></div>
           <div class="checkins-list" id="checkinsList"></div>
         </div>
+        </div>
 
         <div class="hidden" aria-hidden="true">
           <button type="button" id="exportBackupBtn" tabindex="-1">Экспорт JSON</button>
@@ -630,6 +681,7 @@
       </section>
       <!-- TAB 5: NUTRITION & FOOD PHOTO AI -->
       <section class="tab-panel" id="tab-nutrition">
+        <button type="button" class="btn btn-outline hidden" id="setupDiary" data-profile-edit="about">Указать свои данные для расчёта нормы</button>
         <!-- Compact Daily Summary Hero -->
         <div class="panel nutrition-overview-panel">
           <div class="nutri-top-row">
@@ -799,26 +851,40 @@
           <button type="button" class="btn btn-icon" data-profile-edit="about" title="Изменить данные" aria-label="Изменить данные"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </div>
 
+        <div class="settings-group mode-choice" id="profileMode">
+          <div>
+            <h2>Режим приложения</h2>
+            <p class="muted small">При смене режима все записи сохраняются.</p>
+          </div>
+          <div class="mode-options" role="group" aria-label="Режим приложения">
+            <button type="button" class="btn btn-outline" data-mode="full">Тренировки и питание</button>
+            <button type="button" class="btn btn-outline" data-mode="food">Только питание</button>
+          </div>
+        </div>
+        <div class="settings-group food-only">
+          <button type="button" class="settings-row" data-profile-edit="about"><span class="settings-label">Цель питания</span><span class="settings-value" id="foodGoalValue"></span></button>
+        </div>
         <div class="settings-group hidden" id="accountGroup">
           <span class="settings-title">Аккаунт</span>
           <div id="accountBody"></div>
         </div>
 
-        <div class="settings-group">
+        <div class="settings-group sport-only">
           <span class="settings-title">Тренировки</span>
           <button type="button" class="settings-row" data-profile-edit="goal"><span class="settings-label">Цель</span><span class="settings-value" id="profileGoalVal"></span></button>
           <button type="button" class="settings-row" data-profile-edit="place"><span class="settings-label">Место и инвентарь</span><span class="settings-value" id="profilePlaceVal"></span></button>
           <button type="button" class="settings-row" data-profile-edit="level"><span class="settings-label">Уровень и частота</span><span class="settings-value" id="profileLevelVal"></span></button>
         </div>
 
-        <div class="settings-group">
+        <div class="settings-group sport-only">
           <span class="settings-title">Анализ фигуры</span>
           <button type="button" class="settings-row" id="profileNewAnalysisBtn"><span class="settings-label">Новый анализ по фото</span><span class="settings-value" id="profilePhotoVal"></span></button>
           <button type="button" class="settings-row" id="profileLastAnalysisBtn"><span class="settings-label">Результат анализа</span><span class="settings-value" id="profileAnalysisVal"></span></button>
         </div>
 
         <div class="settings-group">
-          <span class="settings-title">Устройства и настройки</span>
+          <span class="settings-title sport-only">Устройства и настройки</span>
+          <span class="settings-title food-only">Настройки</span>
           <button type="button" class="settings-row" id="profileHrBtn"><span class="settings-label">Часы и пульс</span><span class="settings-value" id="profileHrVal"></span></button>
           <button type="button" class="settings-row" id="profileMusicBtn"><span class="settings-label">Музыка для тренировок</span><span class="settings-value" id="profileMusicVal"></span></button>
           <button type="button" class="settings-row" id="profileAiBtn"><span class="settings-label">AI Ассистент</span><span class="settings-value" id="profileAiVal"></span></button>
@@ -834,6 +900,28 @@
       </section>
     </main>
   </div>
+
+  <dialog id="sizeDialog" aria-labelledby="sizeTitle">
+    <form id="sizeForm">
+      <div class="progress-card-head">
+        <h2 id="sizeTitle">Новый замер</h2>
+        <button type="button" class="btn btn-icon" id="closeSize" aria-label="Закрыть">✕</button>
+      </div>
+      <label class="field">Дата<input type="date" id="sizeDate" required></label>
+      <p class="muted small">Заполните хотя бы одно поле. Последний записанный вес обновит профиль.</p>
+      <div class="size-fields">
+        <label class="field">Вес, кг<input type="number" name="weightKg" step="0.1" min="35" max="220" inputmode="decimal"></label>
+        <label class="field">Талия, см<input type="number" name="waist" step="0.1" min="1" max="300" inputmode="decimal"></label>
+        <label class="field">Бёдра, см<input type="number" name="hips" step="0.1" min="1" max="300" inputmode="decimal"></label>
+        <label class="field">Грудь, см<input type="number" name="chest" step="0.1" min="1" max="300" inputmode="decimal"></label>
+      </div>
+      <p class="small hidden" id="sizeError" role="alert"></p>
+      <div class="size-actions">
+        <button type="button" class="btn btn-ghost" id="deleteSize">Удалить замер</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- MODAL: CAMERA CAPTURE -->
   <div class="modal-backdrop hidden" id="cameraModal" role="dialog" aria-modal="true" aria-labelledby="cameraModalTitle">
@@ -1352,6 +1440,6 @@
       apiBase: 'https://ellhome-bot-api.onrender.com'
     };
   </script>
-  <script type="module" src="./js/app.js?v=20261124-47"></script>
+  <script type="module" src="./js/app.js?v=20261218-48"></script>
 </body>
 </html>

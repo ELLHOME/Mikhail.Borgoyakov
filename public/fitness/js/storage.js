@@ -78,11 +78,21 @@ function writeJson(key, value) {
 }
 
 export function loadProfile() {
-  return { ...DEFAULT_PROFILE, ...readJson(KEYS.PROFILE, {}) };
+  // Keep the diary in the synced profile, but out of AI requests and photo snapshots.
+  const { diary, ...profile } = readJson(KEYS.PROFILE, {}) || {};
+  return { ...DEFAULT_PROFILE, ...profile };
 }
 
-export function saveProfile(profile) {
-  return writeJson(KEYS.PROFILE, profile);
+export function hasProfile() {
+  return Boolean(readJson(KEYS.PROFILE, null));
+}
+
+export function loadDiary() {
+  return readJson(KEYS.PROFILE, null)?.diary || {};
+}
+
+export function saveProfile(profile, diary = loadDiary()) {
+  return writeJson(KEYS.PROFILE, { ...profile, diary });
 }
 
 export function loadActivePlan() {
@@ -284,7 +294,7 @@ export function exportAllDataJson() {
     {
       exportedAt: new Date().toISOString(),
       version: 2,
-      profile: loadProfile(),
+      profile: { ...loadProfile(), diary: loadDiary() },
       activePlan: loadActivePlan(),
       checkins: loadCheckins(),
       workouts: loadWorkoutLogs(),
@@ -299,7 +309,7 @@ export function exportAllDataJson() {
 export function importAllDataJson(jsonText) {
   const parsed = JSON.parse(jsonText);
   if (!parsed || typeof parsed !== 'object') throw new Error('Некорректный файл резервной копии');
-  if (parsed.profile) saveProfile(parsed.profile);
+  if (parsed.profile) saveProfile(parsed.profile, parsed.profile.diary || {});
   if (parsed.activePlan) saveActivePlan(parsed.activePlan);
   if (Array.isArray(parsed.checkins)) saveCheckins(parsed.checkins);
   if (Array.isArray(parsed.workouts)) writeJson(KEYS.WORKOUTS, parsed.workouts);

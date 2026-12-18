@@ -115,14 +115,23 @@ function summarize(keys) {
   const c = cfg.countKeys;
   let waterDays = 0;
   try { waterDays = Object.keys(JSON.parse(keys[c.water] || '{}') || {}).length; } catch { /* broken value counts as none */ }
+  let sizeDays = [];
+  try {
+    sizeDays = Object.keys(JSON.parse(keys[c.profile] || '{}')?.diary?.sizes || {});
+  } catch { /* legacy or damaged profile */ }
   const dates = [...parseList(keys[c.workouts]).map((w) => w?.completedAt), ...parseList(keys[c.meals]).map((m) => m?.createdAt || m?.date)]
     .map((d) => Date.parse(d || ''))
     .filter(Number.isFinite);
+  for (const day of sizeDays) {
+    const time = Date.parse(day + 'T00:00:00');
+    if (Number.isFinite(time)) dates.push(time);
+  }
   return {
     workouts: parseList(keys[c.workouts]).length,
     meals: parseList(keys[c.meals]).length,
     checkins: parseList(keys[c.checkins]).length,
     waterDays,
+    sizeDays: sizeDays.length,
     hasProfile: Boolean(keys[c.profile]),
     hasPlan: Boolean(keys[c.plan] && keys[c.plan] !== 'null'),
     lastActivity: dates.length ? Math.max(...dates) : 0,

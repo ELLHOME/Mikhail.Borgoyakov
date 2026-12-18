@@ -4,7 +4,7 @@
  * into a structured multi-day workout program with explicit per-exercise rationale.
  */
 
-import { EXERCISES, EXERCISE_MAP } from './exercises-db.js?v=20261124-47';
+import { EXERCISES, EXERCISE_MAP } from './exercises-db.js?v=20261218-48';
 
 export const GOAL_LABELS = {
   recomp: 'Рельеф и жиросжигание',

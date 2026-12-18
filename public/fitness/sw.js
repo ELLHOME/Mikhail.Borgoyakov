@@ -1,5 +1,5 @@
 /* Силуэтика service worker: offline app shell + runtime cache for same-origin assets. */
-const VERSION = '20261124-47';
+const VERSION = '20261218-48';
 const SHELL_CACHE = `siluetika-shell-${VERSION}`;
 const RUNTIME_CACHE = 'siluetika-runtime-v1';
 const FONT_CACHE = 'siluetika-fonts-v1';
@@ -13,7 +13,7 @@ const SHELL_URLS = [
   `./css/glass.css${V}`,
   ...[
     'app', 'cv-analyzer', 'exercise-animator', 'exercises-db', 'plan-generator', 'music-player',
-    'hero-orb', 'hamster', 'glass', 'heart-rate', 'sample-photos', 'storage', 'pwa', 'account',
+    'hero-orb', 'hamster', 'glass', 'heart-rate', 'sample-photos', 'storage', 'pwa', 'account', 'diary-progress',
   ].map((name) => `./js/${name}.js${V}`),
   './manifest.webmanifest',
   './assets/brand/siluetika-mark.svg',
