@@ -4,7 +4,7 @@ import { createMusic } from "./music";
 import { track } from "../lib/track";
 import "./natal.css";
 
-const API = "https://ellhome-bot-api.onrender.com";
+const API = "https://api.ellhome.ru";
 
 type City = { name: string; country: string; region: string;
               lat: number; lon: number; tz: string; pop: number };

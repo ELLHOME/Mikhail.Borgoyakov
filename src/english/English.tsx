@@ -3,7 +3,7 @@ import { track } from "../lib/track";
 import Pairs, { type PairsResult } from "./Pairs";
 import "./english.css";
 
-const API = "https://ellhome-bot-api.onrender.com";
+const API = "https://api.ellhome.ru";
 
 type Corr = { wrong: string; right: string; why: string };
 type Say = { ru: string; en: string };

@@ -3,7 +3,7 @@ import { useLang } from "../i18n";
 import BorderBeam from "./BorderBeam";
 import { track } from "../lib/track";
 
-const API_URL = "https://ellhome-bot-api.onrender.com/chat";
+const API_URL = "https://api.ellhome.ru/chat";
 const STORE_KEY = "ellhome_chat";
 const KEEP = 40; // сколько последних сообщений храним
 

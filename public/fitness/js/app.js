@@ -11,9 +11,9 @@ import {
   computeBodyMetrics,
   loadImageElement,
   renderAnalysisOverlay,
-} from './cv-analyzer.js?v=20261218-48';
-import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261218-48';
-import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261218-48';
+} from './cv-analyzer.js?v=20261221-49';
+import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261221-49';
+import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261221-49';
 import {
   buildCardioTarget,
   buildNutritionGuidance,
@@ -26,12 +26,12 @@ import {
   normalizePlan,
   PLAN_VERSION,
   selectPlanWeek,
-} from './plan-generator.js?v=20261218-48';
-import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261218-48';
-import { mountHeroOrb } from './hero-orb.js?v=20261218-48';
-import './glass.js?v=20261218-48';
-import { initPwa } from './pwa.js?v=20261218-48';
-import { cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261218-48';
+} from './plan-generator.js?v=20261221-49';
+import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261221-49';
+import { mountHeroOrb } from './hero-orb.js?v=20261221-49';
+import './glass.js?v=20261221-49';
+import { initPwa } from './pwa.js?v=20261221-49';
+import { cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261221-49';
 import {
   HeartRateMonitor,
   HeartRateSession,
@@ -40,9 +40,9 @@ import {
   isHeartRateSupported,
   recoveryHr,
   zoneForHr,
-} from './heart-rate.js?v=20261218-48';
-import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261218-48';
-import { changeSize, dailyTotals, getLocalDateKey, initDiaryProgress, shiftDateKey } from './diary-progress.js?v=20261218-48';
+} from './heart-rate.js?v=20261221-49';
+import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261221-49';
+import { changeSize, dailyTotals, getLocalDateKey, initDiaryProgress, shiftDateKey } from './diary-progress.js?v=20261221-49';
 import {
   addWorkoutLog,
   compressImageDataUrl,
@@ -70,7 +70,7 @@ import {
   saveWaterByDate,
   SYNC_COUNT_KEYS,
   SYNC_KEYS,
-} from './storage.js?v=20261218-48';
+} from './storage.js?v=20261221-49';
 
 const ANGLES = [
   {
@@ -162,10 +162,10 @@ const AI_PROVIDER_DEFAULTS = {
 const APP_CONFIG = window.__BODYCOACH_CONFIG__ || (
   ['localhost', '127.0.0.1', ''].includes(window.location.hostname)
     ? { mode: 'local', apiBase: '' }
-    : { mode: 'cloud', apiBase: 'https://ellhome-bot-api.onrender.com' }
+    : { mode: 'cloud', apiBase: 'https://api.ellhome.ru' }
 );
 const IS_CLOUD_MODE = APP_CONFIG.mode === 'cloud';
-const CLOUD_API_BASE = String(APP_CONFIG.apiBase || 'https://ellhome-bot-api.onrender.com').replace(/\/+$/, '');
+const CLOUD_API_BASE = String(APP_CONFIG.apiBase || 'https://api.ellhome.ru').replace(/\/+$/, '');
 
 const state = {
   tab: 'home',

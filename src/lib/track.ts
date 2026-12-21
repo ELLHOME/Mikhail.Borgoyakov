@@ -1,7 +1,7 @@
 // Свой счётчик вместо внешнего: без куки, без внешних скриптов.
 // Шлём только имена событий и пару сухих полей — ни текстов переписки,
 // ни персональных данных здесь не бывает.
-const API = "https://ellhome-bot-api.onrender.com/event";
+const API = "https://api.ellhome.ru/event";
 const SID_KEY = "ellhome_sid";
 
 function sessionId(): string {
