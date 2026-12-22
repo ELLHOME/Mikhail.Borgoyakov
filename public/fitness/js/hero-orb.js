@@ -2,7 +2,7 @@
  * Home hero: a glass sphere that is the hamster's home. A soft light rising from the floor shows
  * today's progress; the hamster inside reacts to the day (see hamster.js).
  */
-import { FLOOR, configurePet, pokePet, updatePet, drawPetScene, drawPetBubble, petHasBubble, clearPetBubble } from './hamster.js?v=20261221-49';
+import { FLOOR, configurePet, pokePet, updatePet, drawPetScene, drawPetBubble, petHasBubble, clearPetBubble } from './hamster.js?v=20261222-50';
 
 let shownLevel = 0;
 let shownPct = 0;

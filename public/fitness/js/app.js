@@ -11,9 +11,9 @@ import {
   computeBodyMetrics,
   loadImageElement,
   renderAnalysisOverlay,
-} from './cv-analyzer.js?v=20261221-49';
-import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261221-49';
-import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261221-49';
+} from './cv-analyzer.js?v=20261222-50';
+import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261222-50';
+import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261222-50';
 import {
   buildCardioTarget,
   buildNutritionGuidance,
@@ -26,12 +26,12 @@ import {
   normalizePlan,
   PLAN_VERSION,
   selectPlanWeek,
-} from './plan-generator.js?v=20261221-49';
-import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261221-49';
-import { mountHeroOrb } from './hero-orb.js?v=20261221-49';
-import './glass.js?v=20261221-49';
-import { initPwa } from './pwa.js?v=20261221-49';
-import { cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261221-49';
+} from './plan-generator.js?v=20261222-50';
+import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261222-50';
+import { mountHeroOrb } from './hero-orb.js?v=20261222-50';
+import './glass.js?v=20261222-50';
+import { initPwa } from './pwa.js?v=20261222-50';
+import { LARGE_BODY_BYTES, cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261222-50';
 import {
   HeartRateMonitor,
   HeartRateSession,
@@ -40,9 +40,9 @@ import {
   isHeartRateSupported,
   recoveryHr,
   zoneForHr,
-} from './heart-rate.js?v=20261221-49';
-import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261221-49';
-import { changeSize, dailyTotals, getLocalDateKey, initDiaryProgress, shiftDateKey } from './diary-progress.js?v=20261221-49';
+} from './heart-rate.js?v=20261222-50';
+import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261222-50';
+import { changeSize, dailyTotals, getLocalDateKey, initDiaryProgress, shiftDateKey } from './diary-progress.js?v=20261222-50';
 import {
   addWorkoutLog,
   compressImageDataUrl,
@@ -70,7 +70,7 @@ import {
   saveWaterByDate,
   SYNC_COUNT_KEYS,
   SYNC_KEYS,
-} from './storage.js?v=20261221-49';
+} from './storage.js?v=20261222-50';
 
 const ANGLES = [
   {
@@ -162,10 +162,16 @@ const AI_PROVIDER_DEFAULTS = {
 const APP_CONFIG = window.__BODYCOACH_CONFIG__ || (
   ['localhost', '127.0.0.1', ''].includes(window.location.hostname)
     ? { mode: 'local', apiBase: '' }
-    : { mode: 'cloud', apiBase: 'https://api.ellhome.ru' }
+    : { mode: 'cloud', apiBase: 'https://api.ellhome.ru', largeApiBase: 'https://164.92.149.12' }
 );
 const IS_CLOUD_MODE = APP_CONFIG.mode === 'cloud';
 const CLOUD_API_BASE = String(APP_CONFIG.apiBase || 'https://api.ellhome.ru').replace(/\/+$/, '');
+// The same server by IP. Russian ISPs cut the direct path after about 15 KB, and split-tunnel VPNs
+// send *.ru around the tunnel; an IP address does not match that rule, so it goes through the VPN.
+const CLOUD_LARGE_API_BASE = String(APP_CONFIG.largeApiBase || CLOUD_API_BASE).replace(/\/+$/, '');
+function apiBaseFor(body) {
+  return new Blob([body]).size > LARGE_BODY_BYTES ? CLOUD_LARGE_API_BASE : CLOUD_API_BASE;
+}
 
 const state = {
   tab: 'home',
@@ -1667,6 +1673,7 @@ function initAccountUi() {
   });
   initAccount({
     apiBase: accountApiBase(),
+    largeApiBase: IS_CLOUD_MODE ? CLOUD_LARGE_API_BASE : '',
     keys: [...SYNC_KEYS, HAMSTER_BORN_KEY],
     mealsKey: SYNC_COUNT_KEYS.meals,
     countKeys: SYNC_COUNT_KEYS,
@@ -2158,16 +2165,17 @@ async function callVisionAiProxy() {
     const timer = setTimeout(() => controller.abort(), 95000);
     let resp;
     try {
-      resp = await fetch(`${CLOUD_API_BASE}/fitness/analyze`, {
+      const body = JSON.stringify({
+        profile: state.profile,
+        metrics: state.metrics,
+        photos: compactPhotos,
+        catalog: catalogPayload,
+      });
+      resp = await fetch(`${apiBaseFor(body)}/fitness/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Visitor-Id': visitorId() },
         signal: controller.signal,
-        body: JSON.stringify({
-          profile: state.profile,
-          metrics: state.metrics,
-          photos: compactPhotos,
-          catalog: catalogPayload,
-        }),
+        body,
       });
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -3990,17 +3998,18 @@ async function callMealVisionApi() {
     const timer = setTimeout(() => controller.abort(), 85000);
     let resp;
     try {
-      resp = await fetch(`${CLOUD_API_BASE}/fitness/meal`, {
+      const body = JSON.stringify({
+        photo: compactPhoto,
+        note,
+        mealType,
+        profile,
+        dailyTarget,
+      });
+      resp = await fetch(`${apiBaseFor(body)}/fitness/meal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Visitor-Id': visitorId() },
         signal: controller.signal,
-        body: JSON.stringify({
-          photo: compactPhoto,
-          note,
-          mealType,
-          profile,
-          dailyTarget,
-        }),
+        body,
       });
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -5405,7 +5414,7 @@ async function detectServerEnvProviders(notifyUser = false) {
       syncInlineAiFromState();
       updateAiStatusIndicator();
       if (notifyUser) {
-        showToast('Сервер AI на Render просыпается или недоступен. Попробуйте через 20–30 сек.', true);
+        showToast('Сервер AI не отвечает. Попробуйте через 20–30 сек.', true);
       }
     }
     return;

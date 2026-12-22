@@ -11,11 +11,14 @@ const SNAPSHOT_VERSION = 1;
 const PUSH_DELAY_MS = 3000;
 const PULL_EVERY_MS = 5 * 60 * 1000;
 const POLL_EVERY_MS = 2000;
-const REQUEST_TIMEOUT_MS = 75000; // the free server can take up to a minute to wake up
+const REQUEST_TIMEOUT_MS = 75000;
+const FIRST_TRY_TIMEOUT_MS = 25000;
+export const LARGE_BODY_BYTES = 8000;
 const KEEPALIVE_MAX_BYTES = 60000;
 
 const cfg = {
   apiBase: '',
+  largeApiBase: '', // same server on a route that survives large transfers
   keys: [],
   mealsKey: '',
   countKeys: {},
@@ -171,26 +174,37 @@ function applyRemote(remoteKeys, rev) {
 /* ----------------------------- Network ----------------------------- */
 class AuthError extends Error {}
 
-async function api(method, path, body, { keepalive = false } = {}) {
+// A cut connection hangs without an error, so the timeout covers reading the body too.
+async function send(url, init, timeoutMs) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
-  const headers = { 'Content-Type': 'application/json' };
-  if (st.session?.token) headers.Authorization = `Bearer ${st.session.token}`;
-  let resp;
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    resp = await fetch(`${cfg.apiBase}${path}`, {
-      method,
-      headers,
-      body: method === 'GET' ? undefined : JSON.stringify(body || {}),
-      signal: ctrl.signal,
-      keepalive,
-    });
-  } catch {
-    throw Object.assign(new Error('Нет связи с сервером'), { offline: true });
+    const resp = await fetch(url, { ...init, signal: ctrl.signal });
+    return { resp, text: await resp.text() };
   } finally {
     clearTimeout(timer);
   }
-  const data = await resp.json().catch(() => ({}));
+}
+
+function parseObject(text) {
+  try { return JSON.parse(text) || {}; } catch { return {}; }
+}
+
+async function api(method, path, body, { keepalive = false } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (st.session?.token) headers.Authorization = `Bearer ${st.session.token}`;
+  const payload = method === 'GET' ? undefined : JSON.stringify(body || {});
+  const large = path === '/fitness/sync' && new Blob([payload ?? JSON.stringify(collect())]).size > LARGE_BODY_BYTES;
+  const order = large ? [cfg.largeApiBase, cfg.apiBase] : [cfg.apiBase, cfg.largeApiBase];
+  const bases = [...new Set(order.filter(Boolean))];
+  let result = null;
+  for (let i = 0; i < bases.length && !result; i += 1) {
+    const timeoutMs = i < bases.length - 1 ? FIRST_TRY_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+    result = await send(`${bases[i]}${path}`, { method, headers, body: payload, keepalive }, timeoutMs).catch(() => null);
+  }
+  if (!result) throw Object.assign(new Error('Нет связи с сервером'), { offline: true });
+  const { resp } = result;
+  const data = parseObject(result.text);
   if (resp.status === 401 && st.session) {
     signedOut();
     throw new AuthError('Вход устарел. Войдите через Telegram ещё раз');
@@ -435,6 +449,7 @@ export async function logout() {
 export function initAccount(options) {
   Object.assign(cfg, options);
   cfg.apiBase = String(cfg.apiBase || '').replace(/\/+$/, '');
+  cfg.largeApiBase = String(cfg.largeApiBase || '').replace(/\/+$/, '');
   const saved = readJsonLs(SESSION_KEY);
   st.session = saved?.token ? saved : null;
   if (!cfg.apiBase) {

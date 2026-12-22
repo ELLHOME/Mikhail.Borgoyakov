@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { API, apiFor, fetchLarge } from "../lib/api";
 import { track } from "../lib/track";
 import Pairs, { type PairsResult } from "./Pairs";
 import "./english.css";
-
-const API = "https://api.ellhome.ru";
 
 type Corr = { wrong: string; right: string; why: string };
 type Say = { ru: string; en: string };
@@ -76,13 +75,13 @@ async function speakServer(text: string, slow: boolean): Promise<boolean> {
   const key = `${slow ? 1 : 0}|${text}`;
   let url = audioCache.get(key);
   if (!url) {
-    const r = await fetch(`${API}/english/speak`, {
+    const wav = await fetchLarge("/english/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, slow }),
-    });
-    if (!r.ok) return false;
-    url = URL.createObjectURL(await r.blob());
+    }, 45000, async (r) => (r.ok ? r.blob() : null));
+    if (!wav) return false;
+    url = URL.createObjectURL(wav);
     audioCache.set(key, url);
   }
   playing?.pause();
@@ -325,10 +324,10 @@ export default function English() {
     try {
       const p = profile();
       const cur = latest.current;
-      const r = await fetch(`${API}/english/sync`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...p, words: cur.allWords, level: cur.level, level_t: levelT.current,
-                               self: cur.self, self_t: selfT.current }),
+      const body = JSON.stringify({ ...p, words: cur.allWords, level: cur.level, level_t: levelT.current,
+                                    self: cur.self, self_t: selfT.current });
+      const r = await fetch(`${apiFor(body)}/english/sync`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body,
       });
       if (r.status === 404) { setSync("off"); setSyncWhy("сервер ещё не знает про синхронизацию — бот не обновился"); return; }
       const d = await r.json().catch(() => ({}));
@@ -543,10 +542,9 @@ export default function English() {
       }
       setRec("busy");
       try {
-        const r = await fetch(`${API}/english/hear`, {
+        const d = await fetchLarge("/english/hear", {
           method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(chunks, rate),
-        });
-        const d = await r.json();
+        }, 60000, (r) => r.json());
         if (d.error) setError(d.error + (d.detail ? `\n(${d.detail})` : ""));
         else if (d.text) {
           track("english_voice", { sec: Math.round((performance.now() - t0) / 1000) });
