@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createSky, type Chart, type Now } from "./sky";
 import { createMusic } from "./music";
+import { apiFetch } from "../lib/api";
 import { track } from "../lib/track";
 import "./natal.css";
-
-const API = "https://api.ellhome.ru";
 
 type City = { name: string; country: string; region: string;
               lat: number; lon: number; tz: string; pop: number };
@@ -102,6 +101,8 @@ export default function Natal() {
   const [sugg, setSugg] = useState<City[]>([]);
   const [pick, setPick] = useState(0);
   const [noCity, setNoCity] = useState(false);
+  const [noLink, setNoLink] = useState(false);
+  const [again, setAgain] = useState(0);
   const [q, setQ] = useState("");
   const [asking, setAsking] = useState(false);
   const [thread, setThread] = useState<{ q: string; a: string }[]>([]);
@@ -174,23 +175,23 @@ export default function Natal() {
   /* подсказка городов: ждём, пока человек допечатает */
   useEffect(() => {
     const q = cityText.trim();
-    setNoCity(false);
+    setNoCity(false); setNoLink(false);
     if (city && q === cityLabel(city)) { setSugg([]); return; }
     if (q.length < 2) { setSugg([]); return; }
     const ac = new AbortController();
     const id = window.setTimeout(async () => {
       try {
-        const r = await fetch(`${API}/natal/suggest?q=${encodeURIComponent(q)}`, { signal: ac.signal });
-        const d = await r.json();
+        const d = await apiFetch(`/natal/suggest?q=${encodeURIComponent(q)}`,
+                                 { signal: ac.signal }, 10000, (r) => r.json());
         const list = d.cities || [];
         setSugg(list); setPick(0);
         // Деревень в базе много, но не все. Молчаливый пустой список
         // читается как «такого места не существует» — а это неправда.
         setNoCity(list.length === 0);
-      } catch { /* подсказка не обязана работать: координаты можно выбрать позже */ }
+      } catch { if (!ac.signal.aborted) setNoLink(true); }
     }, 350);
     return () => { clearTimeout(id); ac.abort(); };
-  }, [cityText, city]);
+  }, [cityText, city, again]);
 
   function cityLabel(c: City) {
     return [c.name, c.region && c.region !== c.name ? c.region : "", c.country]
@@ -214,6 +215,7 @@ export default function Natal() {
     e.preventDefault();
     setError("");
     if (!date) { setError("Без даты рождения карты не будет."); return; }
+    if (!city && noLink) { setAgain((n) => n + 1); return; }
     if (!city) { setError("Выберите город из подсказки — нужны координаты и часовой пояс."); return; }
     if (!unknownTime && !time) { setError("Укажите время или отметьте, что оно неизвестно."); return; }
 
@@ -225,11 +227,11 @@ export default function Natal() {
     setBusy(true);
     setSlow(false);
     setError("");
-    // Сервер на бесплатном хостинге засыпает. Первый запрос после сна
-    // может идти под минуту — честнее сказать это, чем молча крутить точки.
+    // Разбор пишет модель, и это бывает под минуту — честнее сказать,
+    // чем молча крутить точки.
     const slowTimer = window.setTimeout(() => setSlow(true), 6000);
     try {
-      const r = await fetch(`${API}/natal/chart`, {
+      const d = await apiFetch("/natal/chart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -237,8 +239,7 @@ export default function Natal() {
           lat: city.lat, lon: city.lon, tz: city.tz,
           place: cityLabel(city), unknown_time: unknownTime, school: which,
         }),
-      });
-      const d = await r.json();
+      }, 100000, (r) => r.json());
       if (d.error) { setError(d.error); setResult(null); }
       else {
         setResult(d);
@@ -246,7 +247,7 @@ export default function Natal() {
                                known: unknownTime ? 0 : 1, school: which });
       }
     } catch {
-      setError("Сервер не ответил. Похоже, он ещё просыпается — попробуйте ещё раз через минуту.");
+      setError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
     } finally {
       clearTimeout(slowTimer);
       setBusy(false); setSlow(false);
@@ -259,7 +260,7 @@ export default function Natal() {
     if (text.length < 3 || !city || asking) return;
     setAsking(true); setQError("");
     try {
-      const r = await fetch(`${API}/natal/ask`, {
+      const d = await apiFetch("/natal/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -269,8 +270,7 @@ export default function Natal() {
           // последние ответы — чтобы уточнение понималось как продолжение
           history: thread.slice(-3),
         }),
-      });
-      const d = await r.json();
+      }, 100000, (r) => r.json());
       if (d.error) setQError(d.error);
       else {
         setThread((t) => [...t, { q: text, a: d.answer }]);
@@ -278,7 +278,7 @@ export default function Natal() {
         track("natal_ask", { len: text.length });
       }
     } catch {
-      setQError("Сервер не ответил. Попробуйте ещё раз через минуту.");
+      setQError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
     } finally {
       setAsking(false);
     }
@@ -383,10 +383,12 @@ export default function Natal() {
           </div>
         </form>
 
-        {(error || slow || noCity || (!result && !busy)) && (
-          <p className={"ef-hint" + (error ? " ef-error" : "")}>
-            {error ? error
-              : slow ? "Сервер просыпается после простоя — это занимает до минуты."
+        {(error || slow || noCity || noLink || (!result && !busy)) && (
+          <p className={"ef-hint" + (error || noLink ? " ef-error" : "")}>
+            {noLink ? "Нет связи с сервером, поэтому список городов не открылся. "
+                + "Проверьте интернет и нажмите «Посчитать» ещё раз."
+              : error ? error
+              : slow ? "Составляю разбор — это может занять до минуты."
               : noCity ? (
                   <>Такого места не нашлось. Если название частое, добавьте область —
                   «Николаевка Красноярский». А если деревни нет в базе совсем, возьмите

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { API, apiFor, fetchLarge } from "../lib/api";
+import { apiFetch, fetchLarge } from "../lib/api";
 import { track } from "../lib/track";
 import Pairs, { type PairsResult } from "./Pairs";
 import "./english.css";
@@ -326,14 +326,13 @@ export default function English() {
       const cur = latest.current;
       const body = JSON.stringify({ ...p, words: cur.allWords, level: cur.level, level_t: levelT.current,
                                     self: cur.self, self_t: selfT.current });
-      const r = await fetch(`${apiFor(body)}/english/sync`, {
+      const { status, d } = await apiFetch("/english/sync", {
         method: "POST", headers: { "Content-Type": "application/json" }, body,
-      });
-      if (r.status === 404) { setSync("off"); setSyncWhy("сервер ещё не знает про синхронизацию — бот не обновился"); return; }
-      const d = await r.json().catch(() => ({}));
+      }, 30000, async (r) => ({ status: r.status, d: await r.json().catch(() => ({})) }));
+      if (status === 404) { setSync("off"); setSyncWhy("сервер ещё не знает про синхронизацию — бот не обновился"); return; }
       if (!d.ok) {
         setSync("off");
-        setSyncWhy(d.detail || d.error || `ответ сервера ${r.status}`);
+        setSyncWhy(d.detail || d.error || `ответ сервера ${status}`);
         return;
       }
       setSyncWhy("");
@@ -342,7 +341,7 @@ export default function English() {
       if ((d.self_t || 0) > selfT.current && d.self) { setSelfRaw(d.self); selfT.current = d.self_t; save("st-self-t", d.self_t); }
       setSync("ok");
     } catch {
-      setSync("off"); setSyncWhy("сервер не отвечает — возможно, просыпается");
+      setSync("off"); setSyncWhy("нет связи с сервером");
     } finally {
       syncing.current = false;
       if (again.current) { again.current = false; window.setTimeout(doSync, 300); }
@@ -369,9 +368,9 @@ export default function English() {
     setLinkMsg(""); setLinkCode("");
     try {
       await doSync();
-      const r = await fetch(`${API}/english/link/new`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(profile()) });
-      const d = await r.json();
+      const d = await apiFetch("/english/link/new", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(profile()),
+      }, 30000, (r) => r.json());
       if (d.code) setLinkCode(d.code);
       else setLinkMsg(d.error || "Не получилось. Попробуйте ещё раз.");
     } catch { setLinkMsg("Сервер не ответил. Попробуйте ещё раз через минуту."); }
@@ -382,9 +381,9 @@ export default function English() {
     if (!code) return;
     setLinkMsg("");
     try {
-      const r = await fetch(`${API}/english/link/use`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-      const d = await r.json();
+      const d = await apiFetch("/english/link/use", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
+      }, 30000, (r) => r.json());
       if (d.id && d.secret) {
         // Слова этого устройства не пропадут: при следующей синхронизации
         // они сольются со словами профиля, к которому мы подключились.
@@ -401,15 +400,14 @@ export default function English() {
   async function call(history: Msg[], lvl: string, tp: string) {
     setBusy(true); setError("");
     try {
-      const r = await fetch(`${API}/english/talk`, {
+      const d = await apiFetch("/english/talk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           history: history.slice(-14).map((m) => ({ role: m.role, text: m.text })),
           level: lvl, topic: tp,
         }),
-      });
-      const d = await r.json();
+      }, 90000, (r) => r.json());
       if (d.error) { setError(d.error); return; }
       setMsgs((prev) => {
         const next = prev.slice();
@@ -427,7 +425,7 @@ export default function English() {
         setNote(`Похоже, ваш уровень — ${d.level}, ${LEVEL_NAME[d.level] || ""}. Дальше говорю под него.`);
       }
     } catch {
-      setError("Сервер не ответил. Он мог уснуть — попробуйте ещё раз через полминуты.");
+      setError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
     } finally {
       setBusy(false);
       inputRef.current?.focus();

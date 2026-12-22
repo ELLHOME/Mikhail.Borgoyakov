@@ -12,7 +12,8 @@ const PUSH_DELAY_MS = 3000;
 const PULL_EVERY_MS = 5 * 60 * 1000;
 const POLL_EVERY_MS = 2000;
 const REQUEST_TIMEOUT_MS = 75000;
-const FIRST_TRY_TIMEOUT_MS = 25000;
+const FIRST_TRY_TIMEOUT_MS = 8000;
+const FIRST_TRY_LARGE_TIMEOUT_MS = 25000;
 export const LARGE_BODY_BYTES = 8000;
 const KEEPALIVE_MAX_BYTES = 60000;
 
@@ -36,6 +37,7 @@ const st = {
   login: null, // { phase: 'starting' | 'waiting' | 'error', link, code, expiresAt, error }
 };
 
+let lastGoodBase = '';
 let queue = Promise.resolve();
 let conflictDeferredUntil = 0;
 const CONFLICT_SNOOZE_MS = 10 * 60 * 1000;
@@ -195,12 +197,14 @@ async function api(method, path, body, { keepalive = false } = {}) {
   if (st.session?.token) headers.Authorization = `Bearer ${st.session.token}`;
   const payload = method === 'GET' ? undefined : JSON.stringify(body || {});
   const large = path === '/fitness/sync' && new Blob([payload ?? JSON.stringify(collect())]).size > LARGE_BODY_BYTES;
-  const order = large ? [cfg.largeApiBase, cfg.apiBase] : [cfg.apiBase, cfg.largeApiBase];
+  const order = large ? [cfg.largeApiBase, cfg.apiBase] : [lastGoodBase, cfg.apiBase, cfg.largeApiBase];
+  const firstTryMs = large ? FIRST_TRY_LARGE_TIMEOUT_MS : FIRST_TRY_TIMEOUT_MS;
   const bases = [...new Set(order.filter(Boolean))];
   let result = null;
   for (let i = 0; i < bases.length && !result; i += 1) {
-    const timeoutMs = i < bases.length - 1 ? FIRST_TRY_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+    const timeoutMs = i < bases.length - 1 ? firstTryMs : REQUEST_TIMEOUT_MS;
     result = await send(`${bases[i]}${path}`, { method, headers, body: payload, keepalive }, timeoutMs).catch(() => null);
+    if (result) lastGoodBase = bases[i];
   }
   if (!result) throw Object.assign(new Error('Нет связи с сервером'), { offline: true });
   const { resp } = result;

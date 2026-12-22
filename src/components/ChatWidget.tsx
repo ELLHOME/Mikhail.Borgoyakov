@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "../i18n";
 import BorderBeam from "./BorderBeam";
+import { apiFetch } from "../lib/api";
 import { track } from "../lib/track";
 
-const API_URL = "https://api.ellhome.ru/chat";
 const STORE_KEY = "ellhome_chat";
 const KEEP = 40; // сколько последних сообщений храним
 
@@ -258,12 +258,11 @@ export default function ChatWidget() {
     track("chat_message", { tab: mode, len: text.length });
     const slowTimer = setTimeout(() => setSlow(true), 8000);
     try {
-      const r = await fetch(API_URL, {
+      const j = await apiFetch("/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, history, mode }),
-      });
-      const j = await r.json();
+      }, 100000, (r) => r.json());
       if (j?.mode === "consult" || j?.mode === "lab") setMode(j.mode);
       setMessages((m) => [...m, { role: "assistant", content: j?.reply || t.error }]);
     } catch {

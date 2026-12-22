@@ -85,6 +85,13 @@ html.ef-root, body.ef-body { background: #05060a; margin: 0; }
   cursor: pointer; user-select: none; }
 .ef-unknown input { accent-color: #5b6f9d; }
 
+/* Safari на айфоне приближает страницу, когда человек касается поля со шрифтом
+   мельче 16px, и обратно не отдаляет: правый край уходит за экран. */
+@media (max-width: 620px), (pointer: coarse) {
+  .ef-form input[type="text"], .ef-form input[type="date"], .ef-form input[type="time"],
+  .ef .ef-ask input { font-size: 16px; }
+}
+
 /* подсказка городов */
 .ef-sugg { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0;
   background: rgba(9,12,19,.97); border: 1px solid var(--rule); border-radius: 10px;

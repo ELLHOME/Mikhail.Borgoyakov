@@ -11,9 +11,9 @@ import {
   computeBodyMetrics,
   loadImageElement,
   renderAnalysisOverlay,
-} from './cv-analyzer.js?v=20261222-50';
-import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261222-50';
-import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261222-50';
+} from './cv-analyzer.js?v=20261222-51';
+import { ExerciseAnimationPlayer, preloadExerciseSprites } from './exercise-animator.js?v=20261222-51';
+import { EXERCISE_MAP, EXERCISES, MUSCLE_LABELS } from './exercises-db.js?v=20261222-51';
 import {
   buildCardioTarget,
   buildNutritionGuidance,
@@ -26,12 +26,12 @@ import {
   normalizePlan,
   PLAN_VERSION,
   selectPlanWeek,
-} from './plan-generator.js?v=20261222-50';
-import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261222-50';
-import { mountHeroOrb } from './hero-orb.js?v=20261222-50';
-import './glass.js?v=20261222-50';
-import { initPwa } from './pwa.js?v=20261222-50';
-import { LARGE_BODY_BYTES, cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261222-50';
+} from './plan-generator.js?v=20261222-51';
+import { WORKOUT_STATIONS, WorkoutMusicController } from './music-player.js?v=20261222-51';
+import { mountHeroOrb } from './hero-orb.js?v=20261222-51';
+import './glass.js?v=20261222-51';
+import { initPwa } from './pwa.js?v=20261222-51';
+import { LARGE_BODY_BYTES, cancelLogin, getAccountState, initAccount, logout, startLogin, syncNow } from './account.js?v=20261222-51';
 import {
   HeartRateMonitor,
   HeartRateSession,
@@ -40,9 +40,9 @@ import {
   isHeartRateSupported,
   recoveryHr,
   zoneForHr,
-} from './heart-rate.js?v=20261222-50';
-import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261222-50';
-import { changeSize, dailyTotals, getLocalDateKey, initDiaryProgress, shiftDateKey } from './diary-progress.js?v=20261222-50';
+} from './heart-rate.js?v=20261222-51';
+import { DEMO_PRESETS, generateDemoPhotoSet } from './sample-photos.js?v=20261222-51';
+import { changeSize, dailyTotals, getLocalDateKey, initDiaryProgress, shiftDateKey } from './diary-progress.js?v=20261222-51';
 import {
   addWorkoutLog,
   compressImageDataUrl,
@@ -70,7 +70,7 @@ import {
   saveWaterByDate,
   SYNC_COUNT_KEYS,
   SYNC_KEYS,
-} from './storage.js?v=20261222-50';
+} from './storage.js?v=20261222-51';
 
 const ANGLES = [
   {
@@ -169,8 +169,9 @@ const CLOUD_API_BASE = String(APP_CONFIG.apiBase || 'https://api.ellhome.ru').re
 // The same server by IP. Russian ISPs cut the direct path after about 15 KB, and split-tunnel VPNs
 // send *.ru around the tunnel; an IP address does not match that rule, so it goes through the VPN.
 const CLOUD_LARGE_API_BASE = String(APP_CONFIG.largeApiBase || CLOUD_API_BASE).replace(/\/+$/, '');
+let liveApiBase = CLOUD_API_BASE;
 function apiBaseFor(body) {
-  return new Blob([body]).size > LARGE_BODY_BYTES ? CLOUD_LARGE_API_BASE : CLOUD_API_BASE;
+  return new Blob([body]).size > LARGE_BODY_BYTES ? CLOUD_LARGE_API_BASE : liveApiBase;
 }
 
 const state = {
@@ -5387,11 +5388,20 @@ function trackVisit() {
   }).catch(() => {});
 }
 
+// Asks both routes at once: either one may be unreachable on the current network.
+async function fetchCloudHealth() {
+  const bases = [...new Set([CLOUD_API_BASE, CLOUD_LARGE_API_BASE])];
+  return Promise.any(bases.map(async (base) => {
+    const resp = await fetch(`${base}/fitness/health`, { cache: 'no-store' });
+    return { base, resp, data: await resp.json().catch(() => ({})) };
+  }));
+}
+
 async function detectServerEnvProviders(notifyUser = false) {
   if (IS_CLOUD_MODE) {
     try {
-      const resp = await fetch(`${CLOUD_API_BASE}/fitness/health`);
-      const data = await resp.json().catch(() => ({}));
+      const { base, resp, data } = await fetchCloudHealth();
+      liveApiBase = base;
       state.cloudAi = {
         checked: true,
         ready: Boolean(resp.ok && data.ready),
